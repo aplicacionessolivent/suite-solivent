@@ -4626,6 +4626,12 @@
                     payloadToSave = await encryptPayloadWithPassword(rawPayload, pwd.trim());
                     suffix = '_CIFRADA';
                 } else {
+                    const confirmUnencrypted = confirm(
+                        'ATENCIÓN: Has dejado la contraseña en blanco.\n\n' +
+                        'El archivo sin cifrar NO incluirá las contraseñas de Plataformas ni la API Key de Gemini.\n\n' +
+                        '¿Deseas continuar y descargar la copia sin contraseñas?'
+                    );
+                    if (!confirmUnencrypted) return;
                     payloadToSave = buildFullSuitePayload(false);
                 }
             } else {
@@ -4962,8 +4968,15 @@
                         }
 
                         if (Array.isArray(d.contacts)) localStorage.setItem('solivent_contacts', JSON.stringify(d.contacts));
-                        if (Array.isArray(d.platforms)) localStorage.setItem('solivent_platforms', JSON.stringify(d.platforms));
-                        if (Array.isArray(d.platformGroups)) localStorage.setItem('solivent_platform_groups', JSON.stringify(d.platformGroups));
+                        if (Array.isArray(d.platforms)) {
+                            const mergedPlatforms = mergePlatformsPreservingPasswords(d.platforms);
+                            localStorage.setItem('solivent_platforms', JSON.stringify(mergedPlatforms));
+                            if (typeof mirrorCollectionToIDB === 'function') mirrorCollectionToIDB('solivent_platforms', mergedPlatforms);
+                        }
+                        if (Array.isArray(d.platformGroups)) {
+                            localStorage.setItem('solivent_platform_groups', JSON.stringify(d.platformGroups));
+                            if (typeof mirrorCollectionToIDB === 'function') mirrorCollectionToIDB('solivent_platform_groups', d.platformGroups);
+                        }
                         if (Array.isArray(d.collapsedGroups)) localStorage.setItem('solivent_collapsed_groups', JSON.stringify(d.collapsedGroups));
                         if (Array.isArray(d.notes)) localStorage.setItem('solivent_notes', JSON.stringify(d.notes));
                         if (Array.isArray(d.arborPartes)) localStorage.setItem('solivent_partes_arbor', JSON.stringify(d.arborPartes));
@@ -5468,6 +5481,7 @@
 
         function saveGroups(groups) {
             localStorage.setItem('solivent_platform_groups', JSON.stringify(groups));
+            if (typeof mirrorCollectionToIDB === 'function') mirrorCollectionToIDB('solivent_platform_groups', groups);
             renderPlatforms();
         }
 
@@ -5483,6 +5497,7 @@
 
         function savePlatformsData(data) {
             localStorage.setItem('solivent_platforms', JSON.stringify(data));
+            if (typeof mirrorCollectionToIDB === 'function') mirrorCollectionToIDB('solivent_platforms', data);
             renderPlatforms();
         }
 
@@ -5962,6 +5977,22 @@
             showToast('Respaldo descargado');
         }
 
+        function mergePlatformsPreservingPasswords(incomingPlatforms) {
+            const existing = getPlatforms();
+            const byId = new Map(existing.map(p => [p.id, p]));
+            const byNameUrl = new Map(existing.map(p => [`${(p.name || '').trim().toLowerCase()}||${(p.url || '').trim().toLowerCase()}`, p]));
+            return incomingPlatforms.map(item => {
+                const copy = { ...item };
+                if (!copy.pass || String(copy.pass).trim() === '') {
+                    const prev = (copy.id && byId.get(copy.id)) || byNameUrl.get(`${(copy.name || '').trim().toLowerCase()}||${(copy.url || '').trim().toLowerCase()}`);
+                    if (prev && prev.pass) {
+                        copy.pass = prev.pass;
+                    }
+                }
+                return copy;
+            });
+        }
+
         function importPlatforms(e) {
             const file = e.target.files[0];
             if (!file) return;
@@ -5970,8 +6001,9 @@
                 try {
                     const imported = JSON.parse(evt.target.result);
                     if (Array.isArray(imported)) {
-                        savePlatformsData(imported);
-                        showToast('Plataformas restauradas');
+                        const mergedPlatforms = mergePlatformsPreservingPasswords(imported);
+                        savePlatformsData(mergedPlatforms);
+                        showToast('Plataformas restauradas (contraseñas existentes conservadas)');
                     } else {
                         showToast('El archivo no tiene el formato válido');
                     }
@@ -21406,7 +21438,7 @@ Sol i Vent Paisajes S.L.`,
         // =========================================================================
         // ESPEJO AUTOMÁTICO DE COLECCIONES PESADAS EN INDEXEDDB (ANTI-LÍMITE 5 MB)
         // =========================================================================
-        const IDB_MIRROR_KEYS = ['solivent_expeditions', 'solivent_proyectos_v1', 'gardening_app_state_v2'];
+        const IDB_MIRROR_KEYS = ['solivent_expeditions', 'solivent_proyectos_v1', 'gardening_app_state_v2', 'solivent_platforms', 'solivent_platform_groups'];
 
         async function mirrorCollectionToIDB(storageKey, dataValue) {
             try {
