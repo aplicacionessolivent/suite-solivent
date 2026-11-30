@@ -10748,10 +10748,14 @@ REGLAS:
             return await res.json();
         }
 
-        async function refreshHomeMailBadge() {
+        async function refreshHomeMailBadge(forceThreadCheck = false) {
             if (!gmailAccessToken || Date.now() >= gmailTokenExpiresAt) return;
             try {
                 const profile = await gmailApiFetch('/profile');
+                const newHistoryId = profile.historyId ? String(profile.historyId) : null;
+                const historyChanged = Boolean(newHistoryId && newHistoryId !== lastGmailProfileHistoryId);
+                if (newHistoryId) lastGmailProfileHistoryId = newHistoryId;
+
                 const inboxInfo = await gmailApiFetch('/labels/INBOX');
                 const unread = inboxInfo.threadsUnread || inboxInfo.messagesUnread || 0;
 
@@ -10772,6 +10776,10 @@ REGLAS:
                 currentConnectedMailAddress = profile.emailAddress || 'asesor@solivent.eu';
                 updateMailConnectionUI(true, currentConnectedMailAddress);
                 await loadGmailUserLabels();
+
+                if (activeTabKey === 'mail' && (historyChanged || forceThreadCheck)) {
+                    await loadMailThreads(false, true);
+                }
             } catch (e) {}
         }
 
@@ -11067,7 +11075,11 @@ REGLAS:
             return txt.value;
         }
 
-        async function loadMailThreads(showFeedback = false) {
+        let isMailSyncInProgress = false;
+        let lastGmailProfileHistoryId = null;
+
+        async function loadMailThreads(showFeedback = false, silent = false) {
+            if (isMailSyncInProgress && silent) return;
             const listEl = document.getElementById('mailThreadsList');
             const refreshBtn = document.getElementById('btnRefreshMail');
             if (!gmailAccessToken || Date.now() >= gmailTokenExpiresAt) {
@@ -11076,8 +11088,11 @@ REGLAS:
                 return;
             }
 
-            if (refreshBtn) refreshBtn.disabled = true;
-            listEl.innerHTML = '<div class="p-8 text-center text-xs text-gray-400"><i class="fa-solid fa-spinner fa-spin text-brand-600 mr-1.5"></i> Sincronizando con Google Workspace...</div>';
+            isMailSyncInProgress = true;
+            if (refreshBtn && !silent) refreshBtn.disabled = true;
+            if (!silent || currentMailThreads.length === 0) {
+                listEl.innerHTML = '<div class="p-8 text-center text-xs text-gray-400"><i class="fa-solid fa-spinner fa-spin text-brand-600 mr-1.5"></i> Sincronizando con Google Workspace...</div>';
+            }
 
             try {
                 const meta = MAIL_FOLDERS_META[currentMailFolder] || MAIL_FOLDERS_META.inbox;
@@ -11106,6 +11121,7 @@ REGLAS:
 
                     return {
                         id: th.id,
+                        historyId: th.historyId || stub.historyId || '',
                         subject: getHeaderVal(firstHeaders, 'Subject') || '(Sin asunto)',
                         from: getHeaderVal(lastHeaders, 'From'),
                         to: getHeaderVal(lastHeaders, 'To'),
@@ -11118,17 +11134,23 @@ REGLAS:
                     };
                 }));
 
+                const prevSig = currentMailThreads.map(t => `${t.id}:${t.historyId}:${t.unread}:${t.starred}:${t.msgCount}`).join('|');
+                const nextSig = detailed.map(t => `${t.id}:${t.historyId}:${t.unread}:${t.starred}:${t.msgCount}`).join('|');
+
                 currentMailThreads = detailed;
-                renderMailThreadsList();
+                if (!silent || prevSig !== nextSig || listEl.children.length === 0) {
+                    renderMailThreadsList();
+                }
                 if (showFeedback) showToast('Bandeja actualizada');
             } catch (err) {
                 if (err.message === 'AUTH_REQUIRED') {
                     updateMailConnectionUI(false);
-                } else {
+                } else if (!silent) {
                     listEl.innerHTML = `<div class="p-6 text-center text-xs text-red-500">Error al cargar correos: ${escapeHtml(err.message)}</div>`;
                 }
             } finally {
-                if (refreshBtn) refreshBtn.disabled = false;
+                isMailSyncInProgress = false;
+                if (refreshBtn && !silent) refreshBtn.disabled = false;
             }
         }
 
@@ -16389,16 +16411,35 @@ ${JSON.stringify(catalog)}`;
             }
         });
 
-        // Reconexión silenciosa automática al volver a la pestaña tras inactividad o al cargar la suite
-        document.addEventListener('visibilitychange', () => {
-            if (document.visibilityState === 'visible' && localStorage.getItem('solivent_gmail_was_connected') === '1') {
+        async function triggerBackgroundMailAutoSync(forceThreadCheck = false) {
+            if (window.location.protocol === 'file:') return;
+            if (localStorage.getItem('solivent_gmail_was_connected') !== '1') return;
+
+            try {
                 if (!gmailAccessToken || Date.now() >= (gmailTokenExpiresAt - 5 * 60 * 1000)) {
-                    silentRefreshGmailToken().then(() => {
-                        updateMailConnectionUI(true, currentConnectedMailAddress);
-                        refreshHomeMailBadge();
-                    }).catch(() => {});
+                    await silentRefreshGmailToken();
+                    updateMailConnectionUI(true, currentConnectedMailAddress);
                 }
+                if (gmailAccessToken && Date.now() < gmailTokenExpiresAt) {
+                    await refreshHomeMailBadge(forceThreadCheck);
+                }
+            } catch (e) {}
+        }
+
+        // Sincronización automática periódica cada 30 segundos en segundo plano
+        setInterval(() => {
+            triggerBackgroundMailAutoSync(false);
+        }, 30 * 1000);
+
+        // Reconexión y sincronización inmediata al volver a la pestaña o ventana tras inactividad
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') {
+                triggerBackgroundMailAutoSync(true);
             }
+        });
+
+        window.addEventListener('focus', () => {
+            triggerBackgroundMailAutoSync(true);
         });
 
         window.addEventListener('load', () => {
