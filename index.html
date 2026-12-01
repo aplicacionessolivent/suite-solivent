@@ -2208,8 +2208,11 @@
                                 </select>
                             </div>
                             <input type="text" id="mnt-table-search" oninput="resetSuiteListPage('mantenimientoEntries'); mntRenderTable()" placeholder="Buscar parcela o trabajo..." class="text-xs border border-gray-300 dark:border-gray-600 rounded-lg px-2.5 py-1.5 bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-1 focus:ring-emerald-500 focus:outline-none">
-                            <button type="button" onclick="mntPrintSummaryReport()" class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-2.5 py-1.5 rounded-lg transition shadow-2xs flex items-center gap-1" title="Imprimir el informe resumen del contrato">
+                            <button type="button" onclick="mntPrintSummaryReport()" class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-2.5 py-1.5 rounded-lg transition shadow-2xs flex items-center gap-1" title="Abrir directamente el cuadro de impresión del informe resumen">
                                 <i class="fa-solid fa-print"></i> <span>Imprimir Informe</span>
+                            </button>
+                            <button type="button" onclick="mntSaveSummaryReportPdf()" class="bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold px-2.5 py-1.5 rounded-lg transition shadow-2xs flex items-center gap-1" title="Guardar el informe resumen del contrato como archivo PDF">
+                                <i class="fa-solid fa-file-pdf"></i> <span>Guardar como PDF</span>
                             </button>
                             <button type="button" onclick="mntSendSummaryByMail()" class="bg-brand-50 hover:bg-brand-100 dark:bg-brand-900/40 text-brand-700 dark:text-brand-300 border border-brand-200 dark:border-brand-700 text-xs font-bold px-2.5 py-1.5 rounded-lg transition flex items-center gap-1" title="Enviar resumen del contrato por Correo Corporativo">
                                 <i class="fa-solid fa-paper-plane"></i> <span>Email</span>
@@ -18235,6 +18238,7 @@ ${JSON.stringify(catalog)}`;
             const client = mntGetCurrentClient();
             if (!client) return;
             const rates = client.ratesList || [];
+            const entries = client.entries || [];
             const search = (document.getElementById('mnt-table-search')?.value || '').toLowerCase();
             const filtered = mntGetFilteredSortedEntries(client);
             const dfSt = suiteDateFilterState.mantenimientoEntries || {};
@@ -18612,58 +18616,183 @@ ${JSON.stringify(catalog)}`;
             const fontReg = await pdfDoc.embedFont(StandardFonts.Helvetica);
             const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
 
-            const toWinAnsi = (str) => String(str || '').replace(/[^\x20-\x7E\xA0-\xFF]/g, ' ');
+            const toWinAnsi = (str) => String(str || '').replace(/€/g, 'EUR').replace(/[^\x20-\x7E\xA0-\xFF]/g, ' ');
+            const rates = client.ratesList || [];
+            const allEntries = client.entries || [];
+            const search = (document.getElementById('mnt-table-search')?.value || '').trim();
+            const dfSt = suiteDateFilterState.mantenimientoEntries || {};
+            const dateRangeLabel = (dfSt.dateFrom || dfSt.dateTo) ? `${dfSt.dateFrom || 'inicio'} a ${dfSt.dateTo || 'hoy'}` : '';
+
+            const hSummaryAll = {};
+            rates.forEach(r => { hSummaryAll[r.id] = 0; });
+            allEntries.forEach(e => {
+                const hMap = mntGetEntryHoursMap(e);
+                Object.keys(hMap).forEach(rId => {
+                    if (hSummaryAll[rId] === undefined) hSummaryAll[rId] = 0;
+                    hSummaryAll[rId] += (parseFloat(hMap[rId]) || 0);
+                });
+            });
+
             let page = pdfDoc.addPage([595.28, 841.89]);
             const margin = 40;
             let y = 795;
 
             page.drawRectangle({ x: margin, y: y - 8, width: 515, height: 34, color: rgb(0.02, 0.37, 0.27) });
-            page.drawText(toWinAnsi('SOL I VENT PAISAJES S.L. - INFORME BOLSA DE MANTENIMIENTO'), { x: margin + 12, y: y + 6, size: 11, font: fontBold, color: rgb(1, 1, 1) });
+            page.drawText(toWinAnsi('SOL I VENT PAISAJES S.L. · INFORME BOLSA DE MANTENIMIENTO'), { x: margin + 12, y: y + 6, size: 11, font: fontBold, color: rgb(1, 1, 1) });
             y -= 28;
 
             page.drawText(toWinAnsi(`Contrato / Cliente: ${client.name}`), { x: margin, y, size: 11, font: fontBold, color: rgb(0.1, 0.15, 0.2) });
-            y -= 16;
-            page.drawText(toWinAnsi(`Fecha emisión: ${new Date().toLocaleDateString('es-ES')}   |   Partes incluidos: ${filteredEntries.length}`), { x: margin, y, size: 8.5, font: fontReg, color: rgb(0.4, 0.45, 0.5) });
-            y -= 22;
-
-            page.drawRectangle({ x: margin, y: y - 34, width: 515, height: 42, color: rgb(0.95, 0.98, 0.96), borderColor: rgb(0.7, 0.85, 0.78), borderWidth: 0.8 });
-            page.drawText(toWinAnsi(`Presupuesto Inicial: ${mntFormatCurrency(client.initialBudget)}`), { x: margin + 10, y: y - 10, size: 9, font: fontBold, color: rgb(0.1, 0.15, 0.2) });
-            page.drawText(toWinAnsi(`Consumido: ${mntFormatCurrency(totalUsedAll)} (${totalHoursAll} h)`), { x: margin + 190, y: y - 10, size: 9, font: fontBold, color: rgb(0.7, 0.35, 0.05) });
-            page.drawText(toWinAnsi(`Restante: ${mntFormatCurrency(remainingBudget)}`), { x: margin + 375, y: y - 10, size: 9, font: fontBold, color: rgb(0.02, 0.45, 0.32) });
-            y -= 50;
-
-            page.drawRectangle({ x: margin, y: y - 4, width: 515, height: 18, color: rgb(0.9, 0.93, 0.95) });
-            page.drawText('Fecha', { x: margin + 6, y: y + 2, size: 8, font: fontBold, color: rgb(0.15, 0.2, 0.25) });
-            page.drawText('Concepto / Operarios', { x: margin + 72, y: y + 2, size: 8, font: fontBold, color: rgb(0.15, 0.2, 0.25) });
-            page.drawText('Horas', { x: margin + 345, y: y + 2, size: 8, font: fontBold, color: rgb(0.15, 0.2, 0.25) });
-            page.drawText('Importe', { x: margin + 455, y: y + 2, size: 8, font: fontBold, color: rgb(0.15, 0.2, 0.25) });
+            y -= 15;
+            const metaParts = [
+                `Fecha emisión: ${new Date().toLocaleDateString('es-ES')}`,
+                `Partes listados: ${filteredEntries.length}`
+            ];
+            if (search) metaParts.push(`Filtro: "${search}"`);
+            if (dateRangeLabel) metaParts.push(`Intervalo: ${dateRangeLabel}`);
+            page.drawText(toWinAnsi(metaParts.join('   |   ')), { x: margin, y, size: 8, font: fontReg, color: rgb(0.4, 0.45, 0.5) });
             y -= 18;
 
+            page.drawRectangle({ x: margin, y: y - 32, width: 515, height: 38, color: rgb(0.95, 0.98, 0.96), borderColor: rgb(0.7, 0.85, 0.78), borderWidth: 0.8 });
+            page.drawText(toWinAnsi(`Presupuesto Inicial: ${mntFormatCurrency(client.initialBudget)}`), { x: margin + 10, y: y - 10, size: 8.8, font: fontBold, color: rgb(0.1, 0.15, 0.2) });
+            page.drawText(toWinAnsi(`Consumido: ${mntFormatCurrency(totalUsedAll)} (${totalHoursAll} h)`), { x: margin + 185, y: y - 10, size: 8.8, font: fontBold, color: rgb(0.7, 0.35, 0.05) });
+            page.drawText(toWinAnsi(`Restante: ${mntFormatCurrency(remainingBudget)}`), { x: margin + 375, y: y - 10, size: 8.8, font: fontBold, color: remainingBudget < 0 ? rgb(0.75, 0.1, 0.1) : rgb(0.02, 0.45, 0.32) });
+            y -= 48;
+
+            if (rates.length > 0) {
+                page.drawText(toWinAnsi('DESGLOSE POR TARIFAS (GLOBAL DEL CONTRATO):'), { x: margin, y, size: 8, font: fontBold, color: rgb(0.2, 0.25, 0.3) });
+                y -= 13;
+                page.drawRectangle({ x: margin, y: y - 4, width: 515, height: 16, color: rgb(0.9, 0.93, 0.95) });
+                page.drawText('Tarifa', { x: margin + 6, y: y + 1, size: 7.5, font: fontBold, color: rgb(0.15, 0.2, 0.25) });
+                page.drawText('Concepto', { x: margin + 62, y: y + 1, size: 7.5, font: fontBold, color: rgb(0.15, 0.2, 0.25) });
+                page.drawText('Precio', { x: margin + 255, y: y + 1, size: 7.5, font: fontBold, color: rgb(0.15, 0.2, 0.25) });
+                page.drawText('Contrat.', { x: margin + 315, y: y + 1, size: 7.5, font: fontBold, color: rgb(0.15, 0.2, 0.25) });
+                page.drawText('Utiliz.', { x: margin + 368, y: y + 1, size: 7.5, font: fontBold, color: rgb(0.15, 0.2, 0.25) });
+                page.drawText('Restant.', { x: margin + 415, y: y + 1, size: 7.5, font: fontBold, color: rgb(0.15, 0.2, 0.25) });
+                page.drawText('Importe', { x: margin + 462, y: y + 1, size: 7.5, font: fontBold, color: rgb(0.15, 0.2, 0.25) });
+                y -= 16;
+
+                rates.forEach((r, idx) => {
+                    if (y < 70) {
+                        page = pdfDoc.addPage([595.28, 841.89]);
+                        y = 795;
+                    }
+                    if (idx % 2 === 1) {
+                        page.drawRectangle({ x: margin, y: y - 4, width: 515, height: 15, color: rgb(0.98, 0.98, 0.99) });
+                    }
+                    const usedH = hSummaryAll[r.id] || 0;
+                    const contracted = parseFloat(r.contractedHours) || 0;
+                    const remH = contracted - usedH;
+                    const cost = usedH * (parseFloat(r.price) || 0);
+                    page.drawText(toWinAnsi(String(r.code || '').toUpperCase().slice(0, 10)), { x: margin + 6, y: y, size: 7.5, font: fontBold, color: rgb(0.1, 0.15, 0.2) });
+                    page.drawText(toWinAnsi(String(r.name || '').slice(0, 38)), { x: margin + 62, y: y, size: 7.5, font: fontReg, color: rgb(0.1, 0.1, 0.1) });
+                    page.drawText(toWinAnsi(`${r.price} EUR/h`), { x: margin + 255, y: y, size: 7.5, font: fontReg, color: rgb(0.2, 0.2, 0.2) });
+                    page.drawText(toWinAnsi(contracted ? `${contracted} h` : '-'), { x: margin + 315, y: y, size: 7.5, font: fontReg, color: rgb(0.2, 0.2, 0.2) });
+                    page.drawText(toWinAnsi(`${usedH} h`), { x: margin + 368, y: y, size: 7.5, font: fontBold, color: rgb(0.1, 0.1, 0.1) });
+                    page.drawText(toWinAnsi(contracted ? `${remH} h` : '-'), { x: margin + 415, y: y, size: 7.5, font: fontReg, color: rgb(0.2, 0.2, 0.2) });
+                    page.drawText(toWinAnsi(mntFormatCurrency(cost)), { x: margin + 462, y: y, size: 7.5, font: fontBold, color: rgb(0.1, 0.1, 0.1) });
+                    y -= 15;
+                });
+                y -= 10;
+            }
+
+            if (y < 90) {
+                page = pdfDoc.addPage([595.28, 841.89]);
+                y = 795;
+            }
+
+            page.drawText(toWinAnsi(`HISTÓRICO DE TRABAJOS REALIZADOS (${filteredEntries.length} PARTES):`), { x: margin, y, size: 8, font: fontBold, color: rgb(0.2, 0.25, 0.3) });
+            y -= 13;
+
+            const drawEntriesHeader = () => {
+                page.drawRectangle({ x: margin, y: y - 4, width: 515, height: 17, color: rgb(0.9, 0.93, 0.95) });
+                page.drawText('Fecha', { x: margin + 6, y: y + 1, size: 7.8, font: fontBold, color: rgb(0.15, 0.2, 0.25) });
+                page.drawText('Concepto / Operarios', { x: margin + 68, y: y + 1, size: 7.8, font: fontBold, color: rgb(0.15, 0.2, 0.25) });
+                page.drawText('Desglose Horas', { x: margin + 335, y: y + 1, size: 7.8, font: fontBold, color: rgb(0.15, 0.2, 0.25) });
+                page.drawText('Total', { x: margin + 462, y: y + 1, size: 7.8, font: fontBold, color: rgb(0.15, 0.2, 0.25) });
+                y -= 17;
+            };
+            drawEntriesHeader();
+
+            let filteredSumEur = 0;
             filteredEntries.forEach((e, idx) => {
-                if (y < 60) {
+                const cost = mntComputeEntryCost(client, e);
+                filteredSumEur += cost;
+                const fullDesc = toWinAnsi(`${e.concept || ''}${e.workerNames ? ' (' + (e.workers ? e.workers + ' pers. · ' : '') + e.workerNames + ')' : ''}`);
+                const descLines = wrapPdfTextLines(fullDesc, fontReg, 7.5, 258);
+                const hrsText = toWinAnsi(mntFormatEntryHoursPlain(client, e));
+                const hrsLines = wrapPdfTextLines(hrsText, fontReg, 7.5, 118);
+                const lineCount = Math.max(1, descLines.length, hrsLines.length);
+                const rowH = Math.max(16, lineCount * 10 + 6);
+
+                if (y - rowH < 52) {
                     page = pdfDoc.addPage([595.28, 841.89]);
                     y = 795;
+                    drawEntriesHeader();
                 }
                 if (idx % 2 === 1) {
-                    page.drawRectangle({ x: margin, y: y - 4, width: 515, height: 16, color: rgb(0.98, 0.98, 0.99) });
+                    page.drawRectangle({ x: margin, y: y - rowH + 12, width: 515, height: rowH, color: rgb(0.98, 0.98, 0.99) });
                 }
-                const cost = mntComputeEntryCost(client, e);
-                const desc = `${e.concept || ''}${e.workerNames ? ' (' + e.workerNames + ')' : ''}`.slice(0, 56);
-                const hrs = mntFormatEntryHoursPlain(client, e).slice(0, 22);
+
                 page.drawText(toWinAnsi(e.date || ''), { x: margin + 6, y: y + 1, size: 7.5, font: fontReg, color: rgb(0.2, 0.2, 0.2) });
-                page.drawText(toWinAnsi(desc), { x: margin + 72, y: y + 1, size: 7.5, font: fontReg, color: rgb(0.1, 0.1, 0.1) });
-                page.drawText(toWinAnsi(hrs), { x: margin + 345, y: y + 1, size: 7.5, font: fontReg, color: rgb(0.2, 0.2, 0.2) });
-                page.drawText(toWinAnsi(mntFormatCurrency(cost)), { x: margin + 455, y: y + 1, size: 7.5, font: fontBold, color: rgb(0.1, 0.1, 0.1) });
-                y -= 16;
+                descLines.forEach((ln, lIdx) => {
+                    page.drawText(ln, { x: margin + 68, y: y + 1 - (lIdx * 10), size: 7.5, font: lIdx === 0 ? fontBold : fontReg, color: rgb(0.1, 0.1, 0.1) });
+                });
+                hrsLines.forEach((ln, lIdx) => {
+                    page.drawText(ln, { x: margin + 335, y: y + 1 - (lIdx * 10), size: 7.5, font: fontReg, color: rgb(0.2, 0.2, 0.2) });
+                });
+                page.drawText(toWinAnsi(mntFormatCurrency(cost)), { x: margin + 462, y: y + 1, size: 7.5, font: fontBold, color: rgb(0.1, 0.1, 0.1) });
+                y -= rowH;
             });
+
+            if (y < 60) {
+                page = pdfDoc.addPage([595.28, 841.89]);
+                y = 795;
+            }
+            page.drawRectangle({ x: margin, y: y - 5, width: 515, height: 18, color: rgb(0.92, 0.95, 0.93) });
+            page.drawText(toWinAnsi(`TOTAL LISTADO (${filteredEntries.length} PARTES):`), { x: margin + 275, y: y + 1, size: 8, font: fontBold, color: rgb(0.1, 0.15, 0.2) });
+            page.drawText(toWinAnsi(mntFormatCurrency(filteredSumEur)), { x: margin + 462, y: y + 1, size: 8, font: fontBold, color: rgb(0.02, 0.37, 0.27) });
 
             const bytes = await pdfDoc.save();
             const safeClient = (client.name || 'Contrato').replace(/[^a-zA-Z0-9_-]/g, '_');
             return {
                 name: `Informe_Mantenimiento_${safeClient}_${new Date().toISOString().slice(0, 10)}.pdf`,
                 mimeType: 'application/pdf',
+                bytes,
                 base64: arrayBufferToBase64(bytes.buffer)
             };
+        }
+
+        async function mntSaveSummaryReportPdf() {
+            const client = mntGetCurrentClient();
+            if (!client) return;
+            try {
+                const entries = client.entries || [];
+                const totalUsed = entries.reduce((acc, e) => acc + mntComputeEntryCost(client, e), 0);
+                const remaining = client.initialBudget - totalUsed;
+                const totalHours = entries.reduce((acc, e) => {
+                    const hMap = mntGetEntryHoursMap(e);
+                    return acc + Object.values(hMap).reduce((s, v) => s + (parseFloat(v) || 0), 0);
+                }, 0);
+                const filtered = mntGetFilteredSortedEntries(client);
+                const pdfData = await buildMntSummaryPdfAttachment(client, filtered, totalUsed, remaining, totalHours);
+                if (!pdfData || !pdfData.bytes) {
+                    showToast('No se pudo generar el archivo PDF');
+                    return;
+                }
+                const blob = new Blob([pdfData.bytes], { type: 'application/pdf' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = pdfData.name;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                setTimeout(() => URL.revokeObjectURL(url), 4000);
+                showToast('Informe PDF guardado en Descargas');
+            } catch (err) {
+                console.error(err);
+                showToast('Error al guardar el informe en PDF');
+            }
         }
 
         async function mntSendSummaryByMail() {
