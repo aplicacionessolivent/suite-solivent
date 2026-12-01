@@ -813,11 +813,14 @@
                     <div class="text-xs text-gray-500 dark:text-gray-400">
                         <span class="font-semibold text-gray-700 dark:text-gray-300">Impresión y descarga en lote:</span> Genera un PDF único con todos los albaranes y checklists listos para imprimir, o descárgalos en ZIP.
                     </div>
-                    <div class="flex flex-col sm:flex-row items-center gap-2.5 w-full lg:w-auto">
-                        <button id="downloadAllBatchPdfBtn" onclick="downloadAllAlbaranesAndChecklistsPdf()" class="w-full sm:w-auto py-3 px-5 bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold rounded-xl transition shadow-lg inline-flex items-center justify-center gap-2">
-                            <i class="fa-solid fa-print"></i> Lote Completo (Albaranes + Checklists PDF)
+                    <div class="flex flex-col sm:flex-row flex-wrap items-center gap-2.5 w-full lg:w-auto">
+                        <button id="printAllBatchPdfBtn" onclick="downloadAllAlbaranesAndChecklistsPdf(true)" class="w-full sm:w-auto py-3 px-4 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl transition shadow-lg inline-flex items-center justify-center gap-2" title="Abrir directamente la impresión de todos los albaranes y checklists">
+                            <i class="fa-solid fa-print"></i> Imprimir Lote
                         </button>
-                        <button id="downloadAllAlbaranesZipBtn" onclick="downloadAllAlbaranesZip()" class="w-full sm:w-auto py-3 px-5 bg-green-600 hover:bg-green-700 text-white text-xs font-bold rounded-xl transition shadow-lg inline-flex items-center justify-center gap-2">
+                        <button id="downloadAllBatchPdfBtn" onclick="downloadAllAlbaranesAndChecklistsPdf(false)" class="w-full sm:w-auto py-3 px-4 bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold rounded-xl transition shadow-lg inline-flex items-center justify-center gap-2" title="Guardar todo el lote en un único archivo PDF">
+                            <i class="fa-solid fa-file-pdf"></i> Guardar Lote como PDF
+                        </button>
+                        <button id="downloadAllAlbaranesZipBtn" onclick="downloadAllAlbaranesZip()" class="w-full sm:w-auto py-3 px-4 bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold rounded-xl transition shadow-lg inline-flex items-center justify-center gap-2" title="Descargar cada albarán por separado dentro de un archivo .ZIP">
                             <i class="fa-solid fa-file-zipper"></i> Solo Albaranes (.ZIP)
                         </button>
                     </div>
@@ -981,8 +984,8 @@
 
                         <div class="flex gap-2">
                             <button id="mergeBtn" class="flex-1 py-3 bg-brand-600 hover:bg-brand-700 text-white font-semibold rounded-xl transition shadow-lg flex items-center justify-center space-x-2">
-                                <i class="fa-solid fa-object-group"></i>
-                                <span>Combinar PDFs y Descargar</span>
+                                <i class="fa-solid fa-file-pdf"></i>
+                                <span>Combinar y Guardar como PDF</span>
                             </button>
                         </div>
                     </div>
@@ -1075,8 +1078,8 @@
                             <i class="fa-solid fa-circle-check text-green-600 text-base"></i>
                             <span>Original: <strong id="resOrigSize">--</strong> → Optimizado: <strong id="resOptSize">--</strong> (<span id="resPercent">--</span>)</span>
                         </div>
-                        <a id="compressDownloadLink" class="px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg font-bold shadow-xs flex items-center gap-1.5 transition">
-                            <i class="fa-solid fa-download"></i> Descargar Optimizado
+                        <a id="compressDownloadLink" class="px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white rounded-lg font-bold shadow-xs flex items-center gap-1.5 transition">
+                            <i class="fa-solid fa-file-pdf"></i> Guardar como PDF
                         </a>
                     </div>
 
@@ -1257,7 +1260,7 @@
                                 <p class="text-[11px] text-gray-400">Escribe números de página sueltos o intervalos separados por comas (en el orden que quieras).</p>
                             </div>
                             <button type="button" id="btnExtractRange" onclick="executeExtractRange()" class="w-full py-2.5 px-3 bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold rounded-xl transition shadow flex items-center justify-center gap-1.5">
-                                <i class="fa-solid fa-file-arrow-down"></i> Extraer en un Nuevo PDF
+                                <i class="fa-solid fa-file-pdf"></i> Extraer y Guardar como PDF
                             </button>
                         </div>
 
@@ -1268,8 +1271,8 @@
                                 </label>
                                 <p class="text-[11px] text-gray-400">Divide el documento completo creando un archivo PDF independiente por cada página y los descarga agrupados en un único archivo .ZIP.</p>
                             </div>
-                            <button type="button" id="btnSplitAllPages" onclick="executeSplitAllPages()" class="w-full py-2.5 px-3 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl transition shadow flex items-center justify-center gap-1.5">
-                                <i class="fa-solid fa-file-zipper"></i> Separar Todas las Páginas (.ZIP)
+                            <button type="button" id="btnSplitAllPages" onclick="executeSplitAllPages()" class="w-full py-2.5 px-3 bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold rounded-xl transition shadow flex items-center justify-center gap-1.5">
+                                <i class="fa-solid fa-file-zipper"></i> Separar Todas (.ZIP)
                             </button>
                         </div>
                     </div>
@@ -1316,11 +1319,14 @@
                             <button type="button" onclick="clearEditPdfWorkspace()" class="px-3 py-1.5 text-xs text-red-500 hover:bg-red-50 dark:hover:bg-gray-700 rounded-lg font-semibold transition">
                                 <i class="fa-solid fa-trash mr-1"></i> Vaciar
                             </button>
-                            <button type="button" id="btnApplyEditPdfChanges" onclick="applyAndSaveEditedPdfInPlace()" class="px-3.5 py-2 bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold rounded-xl transition shadow flex items-center gap-1.5" title="Consolidar las imágenes, textos y cambios en el documento activo sin salir del editor">
+                            <button type="button" id="btnApplyEditPdfChanges" onclick="applyAndSaveEditedPdfInPlace()" class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl transition shadow flex items-center gap-1.5" title="Consolidar los cambios en el documento activo sin salir del editor">
                                 <i class="fa-solid fa-floppy-disk"></i> <span>Guardar cambios</span>
                             </button>
-                            <button type="button" id="btnSaveEditedPdf" onclick="exportEditedPdfDocument()" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl transition shadow flex items-center gap-1.5">
-                                <i class="fa-solid fa-download"></i> <span>Descargar PDF Editado</span>
+                            <button type="button" id="btnPrintEditedPdfDirect" onclick="exportEditedPdfDocument(true)" class="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl transition shadow flex items-center gap-1.5" title="Abrir directamente el cuadro de impresión sin descargar archivo">
+                                <i class="fa-solid fa-print"></i> <span>Imprimir</span>
+                            </button>
+                            <button type="button" id="btnSaveEditedPdf" onclick="exportEditedPdfDocument(false)" class="px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold rounded-xl transition shadow flex items-center gap-1.5" title="Descargar el documento editado como archivo PDF">
+                                <i class="fa-solid fa-file-pdf"></i> <span>Guardar como PDF</span>
                             </button>
                         </div>
                     </div>
@@ -1596,7 +1602,7 @@
                                 <i class="fa-solid fa-file-word"></i>
                                 <span>Montar Anexo Fotográfico (.docx)</span>
                             </button>
-                            <button id="downloadZipBtn" onclick="downloadAllAsZip()" class="w-full sm:w-auto py-3 px-6 bg-green-600 hover:bg-green-700 text-white text-xs font-bold rounded-xl transition shadow-lg flex items-center justify-center gap-2">
+                            <button id="downloadZipBtn" onclick="downloadAllAsZip()" class="w-full sm:w-auto py-3 px-6 bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold rounded-xl transition shadow-lg flex items-center justify-center gap-2">
                                 <i class="fa-solid fa-file-zipper"></i>
                                 <span>Descargar Fotos (.ZIP)</span>
                             </button>
@@ -1669,14 +1675,18 @@
                         </div>
                     </div>
 
-                    <div class="flex flex-col sm:flex-row gap-2 pt-2 border-t border-gray-100 dark:border-gray-700">
-                        <button id="btnGenerateLabelPdf" disabled onclick="buildAndDownloadLabelPdf(false)" class="flex-1 py-3 px-3 bg-brand-600 hover:bg-brand-700 disabled:bg-gray-300 dark:disabled:bg-gray-700 text-white font-bold text-xs sm:text-sm rounded-xl transition shadow flex items-center justify-center gap-2 cursor-pointer disabled:cursor-not-allowed">
-                            <i class="fa-solid fa-file-pdf"></i>
-                            <span id="btnPdfText">Descargar PDF A4</span>
+                    <div class="flex flex-col sm:flex-row flex-wrap gap-2 pt-2 border-t border-gray-100 dark:border-gray-700">
+                        <button id="btnPrintLabelDirect" disabled onclick="buildAndDownloadLabelPdf('print')" class="flex-1 py-3 px-3.5 bg-indigo-600 hover:bg-indigo-700 disabled:bg-gray-300 dark:disabled:bg-gray-700 text-white font-bold text-xs sm:text-sm rounded-xl transition shadow flex items-center justify-center gap-2 cursor-pointer disabled:cursor-not-allowed" title="Abrir directamente el cuadro de impresión sin descargar archivo">
+                            <i class="fa-solid fa-print"></i>
+                            <span id="btnPrintLabelText">Imprimir</span>
                         </button>
-                        <button id="btnDownloadZipPdf" disabled onclick="buildAndDownloadLabelPdf(true)" class="py-3 px-3 bg-emerald-600 hover:bg-emerald-700 disabled:bg-gray-300 dark:disabled:bg-gray-700 text-white font-bold text-xs rounded-xl transition shadow flex items-center justify-center gap-1.5 cursor-pointer disabled:cursor-not-allowed" title="Descargar un archivo PDF por cada hoja dentro de un .ZIP">
+                        <button id="btnGenerateLabelPdf" disabled onclick="buildAndDownloadLabelPdf(false)" class="py-3 px-3.5 bg-brand-600 hover:bg-brand-700 disabled:bg-gray-300 dark:disabled:bg-gray-700 text-white font-bold text-xs rounded-xl transition shadow flex items-center justify-center gap-1.5 cursor-pointer disabled:cursor-not-allowed" title="Guardar la hoja A4 compuesta como archivo PDF">
+                            <i class="fa-solid fa-file-pdf"></i>
+                            <span id="btnPdfText">Guardar como PDF</span>
+                        </button>
+                        <button id="btnDownloadZipPdf" disabled onclick="buildAndDownloadLabelPdf(true)" class="py-3 px-3 bg-teal-600 hover:bg-teal-700 disabled:bg-gray-300 dark:disabled:bg-gray-700 text-white font-bold text-xs rounded-xl transition shadow flex items-center justify-center gap-1.5 cursor-pointer disabled:cursor-not-allowed" title="Guardar un archivo PDF por cada hoja dentro de un .ZIP">
                             <i class="fa-solid fa-file-zipper"></i>
-                            <span>PDFs Separados (.ZIP)</span>
+                            <span>.ZIP</span>
                         </button>
                         <button id="btnClearLabels" disabled onclick="resetAllLabels()" class="px-3 py-3 bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 disabled:opacity-40 text-gray-700 dark:text-gray-200 font-semibold text-xs rounded-xl transition border border-gray-300 dark:border-gray-600 cursor-pointer disabled:cursor-not-allowed flex items-center justify-center gap-1.5" title="Limpiar lista">
                             <i class="fa-solid fa-trash-can"></i>
@@ -2198,8 +2208,8 @@
                                 </select>
                             </div>
                             <input type="text" id="mnt-table-search" oninput="resetSuiteListPage('mantenimientoEntries'); mntRenderTable()" placeholder="Buscar parcela o trabajo..." class="text-xs border border-gray-300 dark:border-gray-600 rounded-lg px-2.5 py-1.5 bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-1 focus:ring-emerald-500 focus:outline-none">
-                            <button type="button" onclick="mntPrintSummaryReport()" class="bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-900/40 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-700 text-xs font-bold px-2.5 py-1.5 rounded-lg transition flex items-center gap-1" title="Imprimir o guardar en PDF el resumen del contrato y el histórico filtrado">
-                                <i class="fa-solid fa-file-pdf text-red-500"></i> <span>Informe PDF</span>
+                            <button type="button" onclick="mntPrintSummaryReport()" class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-2.5 py-1.5 rounded-lg transition shadow-2xs flex items-center gap-1" title="Imprimir el informe resumen del contrato">
+                                <i class="fa-solid fa-print"></i> <span>Imprimir Informe</span>
                             </button>
                             <button type="button" onclick="mntSendSummaryByMail()" class="bg-brand-50 hover:bg-brand-100 dark:bg-brand-900/40 text-brand-700 dark:text-brand-300 border border-brand-200 dark:border-brand-700 text-xs font-bold px-2.5 py-1.5 rounded-lg transition flex items-center gap-1" title="Enviar resumen del contrato por Correo Corporativo">
                                 <i class="fa-solid fa-paper-plane"></i> <span>Email</span>
@@ -2241,8 +2251,8 @@
                         <p class="text-xs text-gray-600 dark:text-gray-300">Genera e imprime el anexo limpio ajustado a exactamente 1 hoja A4 para grapar al albarán del cliente.</p>
                     </div>
                 </div>
-                <button type="button" onclick="mntPrintControlSheet()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs sm:text-sm px-5 py-2.5 rounded-xl shadow transition flex items-center gap-2 whitespace-nowrap">
-                    <i class="fa-solid fa-file-pdf"></i> <span>Imprimir Hoja de Control (1 Página A4)</span>
+                <button type="button" onclick="mntPrintControlSheet()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs sm:text-sm px-5 py-2.5 rounded-xl shadow transition flex items-center gap-2 whitespace-nowrap">
+                    <i class="fa-solid fa-print"></i> <span>Imprimir Hoja de Control</span>
                 </button>
             </div>
         </div>
@@ -2633,7 +2643,7 @@
 
                 <div class="flex justify-end space-x-2 pt-2">
                     <button type="button" onclick="closeContactModal()" class="px-4 py-2 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 rounded-lg text-sm font-semibold hover:bg-gray-100 dark:hover:bg-gray-700 transition">Cancelar</button>
-                    <button type="submit" class="px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white rounded-lg text-sm font-semibold transition">Guardar Contacto</button>
+                    <button type="submit" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-semibold transition flex items-center gap-1.5"><i class="fa-solid fa-floppy-disk"></i> Guardar Contacto</button>
                 </div>
             </form>
         </div>
@@ -2778,7 +2788,7 @@
 
                 <div class="flex justify-end space-x-2 pt-2">
                     <button type="button" onclick="closePlatformModal()" class="px-4 py-2 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 rounded-lg text-sm font-semibold hover:bg-gray-100 dark:hover:bg-gray-700 transition">Cancelar</button>
-                    <button type="submit" class="px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white rounded-lg text-sm font-semibold transition">Guardar</button>
+                    <button type="submit" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-semibold transition flex items-center gap-1.5"><i class="fa-solid fa-floppy-disk"></i> Guardar</button>
                 </div>
             </form>
         </div>
@@ -2801,7 +2811,7 @@
 
                 <div class="flex justify-end space-x-2 pt-2">
                     <button type="button" onclick="closeGroupModal()" class="px-3 py-1.5 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 rounded-lg text-xs font-semibold hover:bg-gray-100 dark:hover:bg-gray-700 transition">Cancelar</button>
-                    <button type="submit" class="px-3 py-1.5 bg-brand-600 hover:bg-brand-700 text-white rounded-lg text-xs font-semibold transition">Guardar Grupo</button>
+                    <button type="submit" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold transition flex items-center gap-1.5"><i class="fa-solid fa-floppy-disk"></i> Guardar Grupo</button>
                 </div>
             </form>
         </div>
@@ -2869,7 +2879,7 @@
 
                 <div class="flex justify-end space-x-2 pt-2">
                     <button type="button" onclick="closeNoteModal()" class="px-4 py-2 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 rounded-lg text-sm font-semibold hover:bg-gray-100 dark:hover:bg-gray-700 transition">Cancelar</button>
-                    <button type="submit" class="px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white rounded-lg text-sm font-semibold transition">Guardar</button>
+                    <button type="submit" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-semibold transition flex items-center gap-1.5"><i class="fa-solid fa-floppy-disk"></i> Guardar</button>
                 </div>
             </form>
         </div>
@@ -3018,14 +3028,17 @@
                 </div>
 
                 <div class="flex flex-wrap justify-end gap-2">
-                    <button type="button" onclick="closeChecklistModal()" class="px-3.5 py-2 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 rounded-xl text-xs font-semibold hover:bg-gray-100 dark:hover:bg-gray-700 transition">Cancelar</button>
-                    <button type="button" onclick="saveChecklistChangesOnly()" class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-sm transition flex items-center gap-1.5" title="Guardar los cambios en el historial sin generar ni imprimir PDF">
+                    <button type="button" onclick="closeChecklistModal()" class="px-3 py-2 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 rounded-xl text-xs font-semibold hover:bg-gray-100 dark:hover:bg-gray-700 transition">Cancelar</button>
+                    <button type="button" onclick="saveChecklistChangesOnly()" class="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-sm transition flex items-center gap-1.5" title="Guardar datos en el historial sin generar ni imprimir PDF">
                         <i class="fa-solid fa-floppy-disk"></i> Guardar
                     </button>
-                    <button type="button" onclick="buildAndDownloadChecklistPdf(0)" class="px-3.5 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold shadow-sm transition flex items-center gap-1.5" title="Imprimir únicamente la hoja de checklist">
-                        <i class="fa-solid fa-clipboard-check"></i> Solo Checklist
+                    <button type="button" onclick="buildAndDownloadChecklistPdf(0, true)" class="px-3 py-2 bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-200 border border-indigo-300 dark:border-indigo-700 rounded-xl text-xs font-bold transition flex items-center gap-1.5" title="Imprimir directamente solo la hoja de checklist">
+                        <i class="fa-solid fa-print"></i> Imprimir Solo Checklist
                     </button>
-                    <button type="button" id="btnPrintPackCompleto" onclick="buildAndDownloadChecklistPdf()" class="px-4 py-2.5 bg-brand-600 hover:bg-brand-700 text-white rounded-xl text-xs font-bold shadow-lg transition flex items-center gap-2">
+                    <button type="button" onclick="buildAndDownloadChecklistPdf(null, false)" class="px-3.5 py-2 bg-brand-600 hover:bg-brand-700 text-white rounded-xl text-xs font-bold shadow-sm transition flex items-center gap-1.5" title="Guardar el pack completo como archivo PDF">
+                        <i class="fa-solid fa-file-pdf"></i> Guardar como PDF
+                    </button>
+                    <button type="button" id="btnPrintPackCompleto" onclick="buildAndDownloadChecklistPdf(null, true)" class="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold shadow-lg transition flex items-center gap-2" title="Abrir directamente el cuadro de impresión sin descargar archivo">
                         <i class="fa-solid fa-print"></i> <span id="btnPrintPackLabel">Imprimir Pack (2 Albaranes + Checklist)</span>
                     </button>
                 </div>
@@ -3144,11 +3157,14 @@
                 </button>
                 <div class="flex flex-wrap justify-end gap-2">
                     <button type="button" onclick="closeArborParteModal()" class="px-4 py-2 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 rounded-xl text-xs font-semibold hover:bg-gray-100 dark:hover:bg-gray-700 transition">Cerrar</button>
-                    <button type="button" onclick="saveArborParteOnly()" class="px-4 py-2 bg-gray-800 hover:bg-gray-900 dark:bg-gray-700 dark:hover:bg-gray-600 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5">
-                        <i class="fa-solid fa-floppy-disk"></i> Guardar Cambios
+                    <button type="button" onclick="saveArborParteOnly()" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-sm transition flex items-center gap-1.5" title="Guardar cambios sin generar PDF">
+                        <i class="fa-solid fa-floppy-disk"></i> Guardar
                     </button>
-                    <button type="button" onclick="saveAndPrintArborParte()" class="px-5 py-2.5 bg-brand-600 hover:bg-brand-700 text-white rounded-xl text-xs font-bold shadow-lg transition flex items-center gap-2">
-                        <i class="fa-solid fa-print"></i> Guardar e Imprimir Parte Completo (PDF)
+                    <button type="button" onclick="saveAndPrintArborParte(false)" class="px-3.5 py-2 bg-brand-600 hover:bg-brand-700 text-white rounded-xl text-xs font-bold shadow-sm transition flex items-center gap-1.5" title="Guardar y descargar el parte completo como archivo PDF">
+                        <i class="fa-solid fa-file-pdf"></i> Guardar como PDF
+                    </button>
+                    <button type="button" onclick="saveAndPrintArborParte(true)" class="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold shadow-lg transition flex items-center gap-2" title="Guardar y abrir directamente el cuadro de impresión">
+                        <i class="fa-solid fa-print"></i> Guardar e Imprimir
                     </button>
                 </div>
             </div>
@@ -3278,11 +3294,14 @@
 
             <div class="flex flex-wrap justify-end gap-2 pt-3 border-t border-gray-100 dark:border-gray-700">
                 <button type="button" onclick="closeMaqParteModal()" class="px-4 py-2 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 rounded-xl text-xs font-semibold hover:bg-gray-100 dark:hover:bg-gray-700 transition">Cancelar</button>
-                <button type="button" onclick="saveMaqParteOnly()" class="px-4 py-2 bg-gray-800 hover:bg-gray-900 dark:bg-gray-700 dark:hover:bg-gray-600 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5">
-                    <i class="fa-solid fa-floppy-disk"></i> Guardar Parte
+                <button type="button" onclick="saveMaqParteOnly()" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-sm transition flex items-center gap-1.5" title="Guardar el parte sin generar PDF">
+                    <i class="fa-solid fa-floppy-disk"></i> Guardar
                 </button>
-                <button type="button" onclick="saveAndPrintMaqParte()" class="px-5 py-2.5 bg-brand-600 hover:bg-brand-700 text-white rounded-xl text-xs font-bold shadow-lg transition flex items-center gap-2">
-                    <i class="fa-solid fa-print"></i> Guardar e Imprimir Parte (PDF)
+                <button type="button" onclick="saveAndPrintMaqParte(false)" class="px-3.5 py-2 bg-brand-600 hover:bg-brand-700 text-white rounded-xl text-xs font-bold shadow-sm transition flex items-center gap-1.5" title="Guardar y descargar el parte como archivo PDF">
+                    <i class="fa-solid fa-file-pdf"></i> Guardar como PDF
+                </button>
+                <button type="button" onclick="saveAndPrintMaqParte(true)" class="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold shadow-lg transition flex items-center gap-2" title="Guardar y abrir directamente el cuadro de impresión">
+                    <i class="fa-solid fa-print"></i> Guardar e Imprimir
                 </button>
             </div>
         </div>
@@ -3314,7 +3333,7 @@
                 <button type="button" id="btnTestGeminiKey" onclick="testGeminiApiKey()" class="px-3 py-2 bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 text-gray-800 dark:text-gray-200 rounded-lg text-xs font-bold border border-gray-300 dark:border-gray-600">Probar Clave</button>
                 <div class="flex gap-2">
                     <button type="button" onclick="closeGeminiConfigModal()" class="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-xs font-semibold">Cancelar</button>
-                    <button type="button" onclick="saveGeminiApiKey()" class="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg text-xs font-bold">Guardar Clave</button>
+                    <button type="button" onclick="saveGeminiApiKey()" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold flex items-center gap-1.5"><i class="fa-solid fa-floppy-disk"></i> Guardar Clave</button>
                 </div>
             </div>
         </div>
@@ -3394,7 +3413,7 @@
                     </button>
                     <div class="flex gap-2">
                         <button type="button" onclick="closeAutoBackupModal()" class="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-xs font-semibold">Cancelar</button>
-                        <button type="submit" class="px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white rounded-lg text-xs font-bold">Guardar</button>
+                        <button type="submit" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold flex items-center gap-1.5"><i class="fa-solid fa-floppy-disk"></i> Guardar</button>
                     </div>
                 </div>
             </form>
@@ -3456,7 +3475,7 @@
                         <button type="button" id="btnDeleteQmTemplate" onclick="deleteCurrentQuickTemplate()" class="px-2.5 py-1 text-red-600 hover:bg-red-50 rounded-lg font-semibold">Eliminar plantilla</button>
                         <div class="flex gap-2">
                             <button type="button" onclick="toggleQuickTemplateEditor(false)" class="px-3 py-1 border border-gray-300 dark:border-gray-600 rounded-lg font-semibold">Cerrar editor</button>
-                            <button type="button" onclick="saveQuickTemplate()" class="px-3.5 py-1 bg-brand-600 hover:bg-brand-700 text-white rounded-lg font-bold">Guardar Plantilla</button>
+                            <button type="button" onclick="saveQuickTemplate()" class="px-3.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold">Guardar Plantilla</button>
                         </div>
                     </div>
                 </div>
@@ -3568,7 +3587,7 @@
                 </div>
                 <div class="flex justify-end gap-2 pt-2 border-t border-gray-100 dark:border-gray-700">
                     <button type="button" onclick="closeEditMaqCatalogModal()" class="px-3.5 py-2 border border-gray-300 dark:border-gray-600 rounded-lg font-semibold">Cancelar</button>
-                    <button type="submit" class="px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white rounded-lg font-bold">Guardar Cambios</button>
+                    <button type="submit" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold flex items-center gap-1.5"><i class="fa-solid fa-floppy-disk"></i> Guardar Cambios</button>
                 </div>
             </form>
         </div>
@@ -3847,7 +3866,7 @@
                     </div>
                     <div class="flex justify-end gap-2">
                         <button type="button" onclick="closeInternalTplEditorCard()" class="px-3 py-1 border border-gray-300 dark:border-gray-600 rounded-lg font-semibold">Cancelar</button>
-                        <button type="button" onclick="saveInternalTemplateItem()" class="px-3.5 py-1 bg-brand-600 hover:bg-brand-700 text-white rounded-lg font-bold">Guardar Plantilla</button>
+                        <button type="button" onclick="saveInternalTemplateItem()" class="px-3.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold">Guardar Plantilla</button>
                     </div>
                 </div>
 
@@ -3894,7 +3913,7 @@
                     </div>
                     <div class="flex justify-end gap-2">
                         <button type="button" onclick="closeInternalBatchTplEditorCard()" class="px-3 py-1 border border-gray-300 dark:border-gray-600 rounded-lg font-semibold">Cancelar</button>
-                        <button type="button" onclick="saveInternalBatchTemplateItem()" class="px-3.5 py-1 bg-sky-600 hover:bg-sky-700 text-white rounded-lg font-bold">Guardar Plantilla de Lote</button>
+                        <button type="button" onclick="saveInternalBatchTemplateItem()" class="px-3.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold">Guardar Plantilla de Lote</button>
                     </div>
                 </div>
 
@@ -3999,7 +4018,7 @@
 
                 <div class="flex justify-end gap-2 pt-3 border-t border-gray-100 dark:border-gray-700">
                     <button type="button" onclick="closeProjectFormModal()" class="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-xl font-semibold">Cancelar</button>
-                    <button type="submit" class="px-5 py-2 bg-brand-600 hover:bg-brand-700 text-white rounded-xl font-bold shadow">Guardar Proyecto</button>
+                    <button type="submit" class="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold shadow flex items-center gap-1.5"><i class="fa-solid fa-floppy-disk"></i> Guardar Proyecto</button>
                 </div>
             </form>
         </div>
@@ -4032,10 +4051,10 @@
                         <i class="fa-solid fa-pen"></i> Editar Ficha
                     </button>
 
-                    <button type="button" onclick="printCurrentProjectReport()" class="px-3 py-1.5 bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 text-gray-800 dark:text-gray-200 rounded-xl text-xs font-bold transition flex items-center gap-1" title="Imprimir o guardar en PDF el resumen e histórico del proyecto">
-                        <i class="fa-solid fa-print text-brand-600"></i> PDF
+                    <button type="button" onclick="printCurrentProjectReport()" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition shadow-2xs flex items-center gap-1" title="Imprimir el resumen e histórico del proyecto">
+                        <i class="fa-solid fa-print"></i> Imprimir
                     </button>
-                    <button type="button" onclick="exportProjectZipBundle()" class="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-700 rounded-xl text-xs font-bold transition flex items-center gap-1" title="Descargar carpeta completa del proyecto en ZIP">
+                    <button type="button" onclick="exportProjectZipBundle()" class="px-3 py-1.5 bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-xs font-bold transition shadow-2xs flex items-center gap-1" title="Descargar carpeta completa del proyecto en ZIP">
                         <i class="fa-solid fa-file-zipper"></i> .ZIP
                     </button>
                     <button type="button" onclick="closeProjectDetailModal()" class="p-2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"><i class="fa-solid fa-xmark text-lg"></i></button>
@@ -4499,6 +4518,78 @@
                 toast.classList.remove('opacity-100', 'translate-y-0');
                 toast.classList.add('opacity-0', 'pointer-events-none', 'translate-y-2');
             }, 2500);
+        }
+
+        async function printPdfBytesDirectly(pdfBytes, fallbackTitle = 'Documento_Impresion.pdf') {
+            try {
+                const rawCopy = pdfBytes instanceof Uint8Array ? pdfBytes.slice(0) : new Uint8Array(pdfBytes);
+                const loadingTask = pdfjsLib.getDocument({ data: rawCopy });
+                const pdfDoc = await loadingTask.promise;
+                const totalPages = pdfDoc.numPages || 0;
+                if (!totalPages) throw new Error('PDF sin páginas');
+
+                const pageDataUrls = [];
+                for (let p = 1; p <= totalPages; p++) {
+                    const page = await pdfDoc.getPage(p);
+                    const viewport = page.getViewport({ scale: 2.2 });
+                    const canvas = document.createElement('canvas');
+                    canvas.width = Math.round(viewport.width);
+                    canvas.height = Math.round(viewport.height);
+                    const ctx = canvas.getContext('2d', { alpha: false });
+                    ctx.fillStyle = '#ffffff';
+                    ctx.fillRect(0, 0, canvas.width, canvas.height);
+                    await page.render({ canvasContext: ctx, viewport }).promise;
+                    pageDataUrls.push({
+                        src: canvas.toDataURL('image/png'),
+                        landscape: viewport.width > viewport.height
+                    });
+                }
+
+                const prevFrame = document.getElementById('soliventDirectPdfPrintFrame');
+                if (prevFrame) {
+                    try { prevFrame.remove(); } catch (e) {}
+                }
+
+                const iframe = document.createElement('iframe');
+                iframe.id = 'soliventDirectPdfPrintFrame';
+                iframe.style.position = 'fixed';
+                iframe.style.right = '0';
+                iframe.style.bottom = '0';
+                iframe.style.width = '0';
+                iframe.style.height = '0';
+                iframe.style.border = '0';
+                document.body.appendChild(iframe);
+
+                const imgsHtml = pageDataUrls.map((pg, idx) =>
+                    `<div class="print-page" style="${idx < pageDataUrls.length - 1 ? 'page-break-after: always;' : ''}"><img src="${pg.src}" /></div>`
+                ).join('');
+
+                const doc = iframe.contentWindow.document;
+                doc.open();
+                doc.write(`<!DOCTYPE html><html><head><title>${escapeHtml(fallbackTitle)}</title><style>
+                    @page { size: auto; margin: 0; }
+                    html, body { margin: 0; padding: 0; background: #ffffff; }
+                    .print-page { width: 100%; margin: 0; padding: 0; text-align: center; }
+                    .print-page img { width: 100%; height: auto; display: block; margin: 0 auto; }
+                </style></head><body>${imgsHtml}</body></html>`);
+                doc.close();
+
+                setTimeout(() => {
+                    try {
+                        iframe.contentWindow.focus();
+                        iframe.contentWindow.print();
+                    } catch (e) {
+                        console.error(e);
+                        showToast('No se pudo abrir el cuadro de impresión. Usa Guardar como PDF.');
+                    }
+                    setTimeout(() => {
+                        try { iframe.remove(); } catch (e) {}
+                    }, 120000);
+                }, 250);
+            } catch (err) {
+                console.error('Error al preparar impresión directa:', err);
+                showToast('Error al preparar la impresión. Usa Guardar como PDF.');
+            }
         }
 
         // --- NAVEGACIÓN ENTRE SECCIONES Y HUB DE INICIO ---
@@ -6877,8 +6968,11 @@
                             ${item.pdfBytes ? `<button type="button" onclick="sendAlbaranBySuiteMail('${item.id}')" class="px-2.5 py-1.5 bg-brand-50 hover:bg-brand-100 dark:bg-brand-900/40 dark:hover:bg-brand-900/60 text-brand-700 dark:text-brand-300 border border-brand-200 dark:border-brand-700 rounded-lg text-xs font-bold transition flex items-center gap-1" title="Enviar este albarán por Correo Corporativo con plantilla de aviso y PDF adjunto">
                                 <i class="fa-solid fa-paper-plane"></i> <span>Enviar Email</span>
                             </button>` : ''}
-                            ${item.url ? `<a href="${item.url}" download="${escapeHtml(item.outName)}" class="p-2 text-brand-600 hover:bg-brand-50 dark:hover:bg-gray-700 rounded-lg transition" title="Descargar solo este albarán">
-                                <i class="fa-solid fa-download"></i>
+                            ${item.pdfBytes ? `<button type="button" onclick="printSingleAlbaranDirect('${item.id}')" class="p-2 text-indigo-600 hover:bg-indigo-50 dark:hover:bg-gray-700 rounded-lg transition" title="Imprimir directamente este albarán">
+                                <i class="fa-solid fa-print"></i>
+                            </button>` : ''}
+                            ${item.url ? `<a href="${item.url}" download="${escapeHtml(item.outName)}" class="p-2 text-brand-600 hover:bg-brand-50 dark:hover:bg-gray-700 rounded-lg transition" title="Guardar este albarán como PDF">
+                                <i class="fa-solid fa-file-pdf"></i>
                             </a>` : ''}
                             <button onclick="removeAlbaran('${item.id}')" class="p-1.5 text-red-400 hover:text-red-600 dark:hover:text-red-300 ml-1"><i class="fa-solid fa-trash-can"></i></button>
                         </div>
@@ -9320,20 +9414,30 @@ REGLAS:
             }
         }
 
-        async function exportEditedPdfDocument() {
+        async function exportEditedPdfDocument(directPrint = false) {
             if (!editPdfState.rawBytes || !editPdfState.pages.length) return;
-            const btn = document.getElementById('btnSaveEditedPdf');
+            const btn = directPrint
+                ? document.getElementById('btnPrintEditedPdfDirect')
+                : document.getElementById('btnSaveEditedPdf');
             const origHtml = btn.innerHTML;
             btn.disabled = true;
-            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Generando PDF...';
+            btn.innerHTML = directPrint
+                ? '<i class="fa-solid fa-spinner fa-spin"></i> Preparando...'
+                : '<i class="fa-solid fa-spinner fa-spin"></i> Generando PDF...';
 
             try {
                 const outBytes = await buildEditedPdfBytes();
+                const outName = editPdfState.fileName.replace(/\.[^/.]+$/, '') + '_EDITADO.pdf';
+                if (directPrint) {
+                    printPdfBytesDirectly(outBytes, outName);
+                    showToast('Abriendo diálogo de impresión del PDF editado...');
+                    return;
+                }
                 const blob = new Blob([outBytes], { type: 'application/pdf' });
                 const url = URL.createObjectURL(blob);
                 const a = document.createElement('a');
                 a.href = url;
-                a.download = editPdfState.fileName.replace(/\.[^/.]+$/, '') + '_EDITADO.pdf';
+                a.download = outName;
                 document.body.appendChild(a);
                 a.click();
                 document.body.removeChild(a);
@@ -10514,24 +10618,36 @@ REGLAS:
                 statusText.innerHTML = `Viendo <strong>${modeLabel} · Hoja ${currentPreviewSheet + 1} de ${totalSheets}</strong> (${labelsOnSheet} etiqueta(s))`;
             }
 
-            const btnText = document.getElementById('btnPdfText');
-            if (btnText) {
-                const prefix = currentLabelMode === 3 ? 'PDF SEUR' : 'PDF GLS/MRW';
-                btnText.textContent = totalSheets > 1 ? `${prefix} (${totalSheets} Hojas)` : `Descargar ${prefix}`;
+            const btnPrintText = document.getElementById('btnPrintLabelText');
+            if (btnPrintText) {
+                btnPrintText.textContent = totalSheets > 1 ? `Imprimir (${totalSheets} Hojas)` : 'Imprimir';
             }
 
+            const btnText = document.getElementById('btnPdfText');
+            if (btnText) {
+                btnText.textContent = totalSheets > 1 ? `Guardar como PDF (${totalSheets} Hojas)` : 'Guardar como PDF';
+            }
+
+            const btnPrintDirect = document.getElementById('btnPrintLabelDirect');
+            if (btnPrintDirect) btnPrintDirect.disabled = activeItems.length === 0;
             document.getElementById('btnGenerateLabelPdf').disabled = activeItems.length === 0;
             document.getElementById('btnDownloadZipPdf').disabled = activeItems.length === 0;
             document.getElementById('btnClearLabels').disabled = activeItems.length === 0;
         }
 
-        async function buildAndDownloadLabelPdf(asZip = false) {
+        async function buildAndDownloadLabelPdf(mode = false) {
+            const isPrint = mode === 'print';
+            const asZip = mode === true;
             const activeItems = getModeItems(currentLabelMode);
             if (activeItems.length === 0) return;
-            const btn = asZip ? document.getElementById('btnDownloadZipPdf') : document.getElementById('btnGenerateLabelPdf');
+            const btn = isPrint
+                ? document.getElementById('btnPrintLabelDirect')
+                : (asZip ? document.getElementById('btnDownloadZipPdf') : document.getElementById('btnGenerateLabelPdf'));
             const origText = btn.innerHTML;
             btn.disabled = true;
-            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Generando...';
+            btn.innerHTML = isPrint
+                ? '<i class="fa-solid fa-spinner fa-spin"></i> Preparando impresión...'
+                : '<i class="fa-solid fa-spinner fa-spin"></i> Generando...';
 
             try {
                 const totalSheets = getTotalSheetCount(currentLabelMode);
@@ -10551,11 +10667,17 @@ REGLAS:
                     }
 
                     const finalBytes = await outputDoc.save();
-                    const a = document.createElement('a');
-                    a.href = URL.createObjectURL(new Blob([finalBytes], { type: "application/pdf" }));
-                    a.download = `etiquetas_${tagName}_${totalSheets}_hojas_${Date.now()}.pdf`;
-                    a.click();
-                    showToast(`¡PDF ${tagName} de ${totalSheets} hoja(s) generado con éxito!`);
+                    const fileName = `etiquetas_${tagName}_${totalSheets}_hojas_${Date.now()}.pdf`;
+                    if (isPrint) {
+                        printPdfBytesDirectly(finalBytes, fileName);
+                        showToast(`Abriendo impresión directa (${totalSheets} hoja(s) ${tagName})...`);
+                    } else {
+                        const a = document.createElement('a');
+                        a.href = URL.createObjectURL(new Blob([finalBytes], { type: "application/pdf" }));
+                        a.download = fileName;
+                        a.click();
+                        showToast(`¡PDF ${tagName} de ${totalSheets} hoja(s) generado con éxito!`);
+                    }
                 } else {
                     const zip = new JSZip();
 
@@ -13755,7 +13877,14 @@ REGLAS:
             showToast('Cambios guardados en el historial de expediciones');
         }
 
-        async function buildAndDownloadChecklistPdf(forcedCopies = null) {
+        function printSingleAlbaranDirect(itemId) {
+            const item = albaranesList.find(a => a.id === itemId);
+            if (!item || !item.pdfBytes) return;
+            printPdfBytesDirectly(item.pdfBytes, item.outName || 'albaran.pdf');
+            showToast('Abriendo diálogo de impresión del albarán...');
+        }
+
+        async function buildAndDownloadChecklistPdf(forcedCopies = null, directPrint = false) {
             const docNum = document.getElementById('chkDocNum').value.trim() || 'SIN_NUM';
             const clientRaw = document.getElementById('chkClientName').value.trim() || 'Cliente';
             let transport = document.getElementById('chkTransportVal').value;
@@ -13811,11 +13940,19 @@ REGLAS:
             });
 
             const pdfBytes = await pdfDoc.save();
-            const blob = new Blob([pdfBytes], { type: 'application/pdf' });
-            const url = URL.createObjectURL(blob);
-
             const safeDoc = docNum.replace(/[^a-zA-Z0-9_-]/g, '_');
             const fileName = numCopies > 0 ? `PACK_${numCopies}ALB_CHECKLIST_${safeDoc}.pdf` : `CHECKLIST_${safeDoc}.pdf`;
+
+            if (directPrint) {
+                printPdfBytesDirectly(pdfBytes, fileName);
+                renderAlbaranList();
+                showToast(numCopies > 0 ? `Imprimiendo pack (${numCopies} albarán(es) + checklist)...` : 'Imprimiendo checklist...');
+                closeChecklistModal();
+                return;
+            }
+
+            const blob = new Blob([pdfBytes], { type: 'application/pdf' });
+            const url = URL.createObjectURL(blob);
 
             const a = document.createElement('a');
             a.href = url;
@@ -13831,14 +13968,18 @@ REGLAS:
         }
 
         // --- IMPRESIÓN EN LOTE DE TODOS LOS ALBARANES + CHECKLISTS EN 1 ÚNICO PDF ---
-        async function downloadAllAlbaranesAndChecklistsPdf() {
+        async function downloadAllAlbaranesAndChecklistsPdf(directPrint = false) {
             const validos = albaranesList.filter(i => !i.error && i.pdfBytes);
             if (validos.length === 0) return;
 
-            const btn = document.getElementById('downloadAllBatchPdfBtn');
+            const btn = directPrint
+                ? document.getElementById('printAllBatchPdfBtn')
+                : document.getElementById('downloadAllBatchPdfBtn');
             const origHtml = btn.innerHTML;
             btn.disabled = true;
-            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Generando Lote PDF...';
+            btn.innerHTML = directPrint
+                ? '<i class="fa-solid fa-spinner fa-spin"></i> Preparando impresión...'
+                : '<i class="fa-solid fa-spinner fa-spin"></i> Generando Lote PDF...';
 
             try {
                 const defaultCopies = parseInt(document.getElementById('defaultAlbaranCopies')?.value || '2', 10);
@@ -13875,12 +14016,20 @@ REGLAS:
                 }
 
                 const pdfBytes = await mergedDoc.save();
+                const fileName = `LOTE_PEDIDOS_${validos.length}_${new Date().toISOString().slice(0, 10)}.pdf`;
+
+                if (directPrint) {
+                    printPdfBytesDirectly(pdfBytes, fileName);
+                    showToast(`Abriendo impresión directa del lote (${validos.length} pedido(s))...`);
+                    return;
+                }
+
                 const blob = new Blob([pdfBytes], { type: 'application/pdf' });
                 const url = URL.createObjectURL(blob);
 
                 const a = document.createElement('a');
                 a.href = url;
-                a.download = `LOTE_PEDIDOS_${validos.length}_${new Date().toISOString().slice(0, 10)}.pdf`;
+                a.download = fileName;
                 document.body.appendChild(a);
                 a.click();
                 document.body.removeChild(a);
@@ -15797,8 +15946,11 @@ REGLAS:
                             <button type="button" onclick="openArborParteModal('${p.id}')" class="px-3 py-2 bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 text-gray-800 dark:text-gray-200 text-xs font-bold rounded-lg transition flex items-center gap-1.5">
                                 <i class="fa-solid fa-pen-to-square text-brand-600"></i> Editar / Taller
                             </button>
-                            <button type="button" onclick="generateArborPartePdf('${p.id}')" class="px-3.5 py-2 bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold rounded-lg transition shadow flex items-center gap-1.5">
-                                <i class="fa-solid fa-print"></i> Imprimir Parte
+                            <button type="button" onclick="generateArborPartePdf('${p.id}', false)" class="px-3 py-2 bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold rounded-lg transition shadow-xs flex items-center gap-1.5" title="Guardar el parte completo como archivo PDF">
+                                <i class="fa-solid fa-file-pdf"></i> Guardar como PDF
+                            </button>
+                            <button type="button" onclick="generateArborPartePdf('${p.id}', true)" class="px-3 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-lg transition shadow-xs flex items-center gap-1.5" title="Imprimir directamente el parte completo">
+                                <i class="fa-solid fa-print"></i> Imprimir
                             </button>
                             <button type="button" onclick="deleteArborParte('${p.id}')" class="p-2 text-gray-400 hover:text-red-500 transition" title="Eliminar parte">
                                 <i class="fa-solid fa-trash-can"></i>
@@ -15936,10 +16088,10 @@ REGLAS:
             }
         }
 
-        async function saveAndPrintArborParte() {
+        async function saveAndPrintArborParte(directPrint = false) {
             const saved = collectArborParteFormData();
             if (saved) {
-                await generateArborPartePdf(saved.id);
+                await generateArborPartePdf(saved.id, directPrint);
                 closeArborParteModal();
             }
         }
@@ -16379,10 +16531,15 @@ REGLAS:
             return { pdfBytes, fileName: safeName, parte };
         }
 
-        async function generateArborPartePdf(id) {
+        async function generateArborPartePdf(id, directPrint = false) {
             try {
                 const built = await buildArborPartePdfBytes(id);
                 if (!built) return;
+                if (directPrint) {
+                    printPdfBytesDirectly(built.pdfBytes, built.fileName);
+                    showToast('Abriendo impresión directa del parte ArborSystems...');
+                    return;
+                }
                 const blob = new Blob([built.pdfBytes], { type: 'application/pdf' });
                 const url = URL.createObjectURL(blob);
 
@@ -16569,8 +16726,11 @@ REGLAS:
                             <button type="button" onclick="openMaqParteModal('${p.id}')" class="px-3 py-2 bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 text-gray-800 dark:text-gray-200 text-xs font-bold rounded-lg transition flex items-center gap-1.5">
                                 <i class="fa-solid fa-pen-to-square text-brand-600"></i> Editar
                             </button>
-                            <button type="button" onclick="generateMaqPartePdf('${p.id}')" class="px-3.5 py-2 bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold rounded-lg transition shadow flex items-center gap-1.5">
-                                <i class="fa-solid fa-print"></i> Imprimir PDF
+                            <button type="button" onclick="generateMaqPartePdf('${p.id}', false)" class="px-3 py-2 bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold rounded-lg transition shadow-xs flex items-center gap-1.5" title="Guardar el parte como archivo PDF">
+                                <i class="fa-solid fa-file-pdf"></i> Guardar como PDF
+                            </button>
+                            <button type="button" onclick="generateMaqPartePdf('${p.id}', true)" class="px-3 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-lg transition shadow-xs flex items-center gap-1.5" title="Imprimir directamente el parte">
+                                <i class="fa-solid fa-print"></i> Imprimir
                             </button>
                             <button type="button" onclick="deleteMaqParte('${p.id}')" class="p-2 text-gray-400 hover:text-red-500 transition" title="Eliminar">
                                 <i class="fa-solid fa-trash-can"></i>
@@ -16716,10 +16876,10 @@ REGLAS:
             closeMaqParteModal();
         }
 
-        async function saveAndPrintMaqParte() {
+        async function saveAndPrintMaqParte(directPrint = false) {
             const saved = collectMaqParteFormData();
             if (saved) {
-                await generateMaqPartePdf(saved.id);
+                await generateMaqPartePdf(saved.id, directPrint);
                 closeMaqParteModal();
             }
         }
@@ -16734,7 +16894,7 @@ REGLAS:
         }
 
         // --- Generación PDF Imprimible A4 para Maquinaria Interna ---
-        async function generateMaqPartePdf(id) {
+        async function generateMaqPartePdf(id, directPrint = false) {
             const p = getMaqPartes().find(item => item.id === id);
             if (!p) return;
 
@@ -17039,12 +17199,18 @@ REGLAS:
                 page.drawLine({ start: { x: pageW - margin - 210, y: sigY }, end: { x: pageW - margin, y: sigY }, thickness: 0.8, color: rgb(0.4, 0.45, 0.5) });
 
                 const pdfBytes = await pdfDoc.save();
+                const fileName = `PARTE_${(p.numParte || 'MAQUINARIA').replace(/[^a-zA-Z0-9_-]/g, '_')}.pdf`;
+                if (directPrint) {
+                    printPdfBytesDirectly(pdfBytes, fileName);
+                    showToast('Abriendo impresión directa del parte de maquinaria...');
+                    return;
+                }
                 const blob = new Blob([pdfBytes], { type: 'application/pdf' });
                 const url = URL.createObjectURL(blob);
 
                 const a = document.createElement('a');
                 a.href = url;
-                a.download = `PARTE_${(p.numParte || 'MAQUINARIA').replace(/[^a-zA-Z0-9_-]/g, '_')}.pdf`;
+                a.download = fileName;
                 document.body.appendChild(a);
                 a.click();
                 document.body.removeChild(a);
@@ -22909,10 +23075,10 @@ Sol i Vent Paisajes S.L.`,
                     <button type="button" onclick="editExpeditionChecklistFromHistory(activeHistoryPreviewExpId)" class="px-3 py-1.5 bg-amber-50 hover:bg-amber-100 dark:bg-amber-900/30 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-700 rounded-xl text-xs font-bold transition flex items-center gap-1.5" title="Editar agencia, bultos o líneas del checklist">
                         <i class="fa-solid fa-pen"></i> <span>Editar</span>
                     </button>
-                    <a id="histPreviewDownloadBtn" href="#" download="documento.pdf" class="px-3 py-1.5 bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 text-gray-800 dark:text-gray-200 rounded-xl text-xs font-bold transition flex items-center gap-1.5">
-                        <i class="fa-solid fa-download"></i> <span>Descargar PDF</span>
+                    <a id="histPreviewDownloadBtn" href="#" download="documento.pdf" class="px-3.5 py-1.5 bg-brand-600 hover:bg-brand-700 text-white rounded-xl text-xs font-bold shadow-sm transition flex items-center gap-1.5">
+                        <i class="fa-solid fa-file-pdf"></i> <span>Guardar como PDF</span>
                     </a>
-                    <button type="button" onclick="printExpeditionFromPreview()" class="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-sm transition flex items-center gap-1.5">
+                    <button type="button" onclick="printExpeditionFromPreview()" class="px-4 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold shadow-sm transition flex items-center gap-1.5">
                         <i class="fa-solid fa-print"></i> <span>Imprimir</span>
                     </button>
                     <button type="button" onclick="closeExpeditionVisualModal()" class="p-1.5 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200">
@@ -23078,7 +23244,7 @@ Sol i Vent Paisajes S.L.`,
                     </button>
                     <div class="flex gap-2">
                         <button type="button" onclick="closeEditHomeModuleModal()" class="px-3.5 py-2 border border-gray-300 dark:border-gray-600 rounded-lg font-semibold">Cancelar</button>
-                        <button type="submit" class="px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white rounded-lg font-bold">Guardar</button>
+                        <button type="submit" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold flex items-center gap-1.5"><i class="fa-solid fa-floppy-disk"></i> Guardar</button>
                     </div>
                 </div>
             </form>
@@ -23106,7 +23272,7 @@ Sol i Vent Paisajes S.L.`,
                 <p class="text-[11px] text-gray-400">Cada pestaña muestra además su propio icono distintivo en la barra superior del navegador.</p>
                 <div class="flex justify-end gap-2 pt-3 border-t border-gray-100 dark:border-gray-700">
                     <button type="button" onclick="closeCustomAppTitleModal()" class="px-3.5 py-2 border border-gray-300 dark:border-gray-600 rounded-lg font-semibold">Cancelar</button>
-                    <button type="submit" class="px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white rounded-lg font-bold">Guardar</button>
+                    <button type="submit" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold flex items-center gap-1.5"><i class="fa-solid fa-floppy-disk"></i> Guardar</button>
                 </div>
             </form>
         </div>
@@ -23141,8 +23307,8 @@ Sol i Vent Paisajes S.L.`,
                 </label>
                 <div class="flex justify-end gap-2 pt-2 border-t border-gray-100 dark:border-gray-700">
                     <button type="button" onclick="closeSaveMailToProjectModal()" class="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-xl font-semibold">Cancelar</button>
-                    <button type="submit" id="btnSubmitMailToProject" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold shadow flex items-center gap-1.5">
-                        <i class="fa-solid fa-check"></i> <span>Guardar en Proyecto</span>
+                    <button type="submit" id="btnSubmitMailToProject" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold shadow flex items-center gap-1.5">
+                        <i class="fa-solid fa-floppy-disk"></i> <span>Guardar en Proyecto</span>
                     </button>
                 </div>
             </form>
