@@ -607,9 +607,13 @@
                             <input type="file" id="importFullBackupInput" accept=".json" onchange="importFullSuiteBackup(event)" class="hidden">
                         </label>
                     </div>
-                    <div id="autoBackupStatusLine" class="text-[11px] text-blue-100/90 flex items-center gap-1.5">
+                    <div id="autoBackupStatusLine" class="text-[11px] text-blue-100/90 flex flex-wrap items-center justify-end gap-1.5">
                         <i class="fa-solid fa-shield-check text-xs"></i>
                         <span id="autoBackupStatusText">Última copia: Nunca</span>
+                        <button type="button" id="encryptedBackupReminderBadge" onclick="exportFullSuiteBackup()" class="hidden px-2 py-0.5 bg-amber-400 hover:bg-amber-300 text-amber-950 font-bold text-[10px] rounded-full shadow-xs transition flex items-center gap-1" title="Las copias automáticas no incluyen contraseñas. Pulsa para descargar una Copia General Cifrada.">
+                            <i class="fa-solid fa-key text-[9px]"></i>
+                            <span id="encryptedBackupReminderText">Respaldar contraseñas</span>
+                        </button>
                     </div>
                 </div>
             </div>
@@ -4194,6 +4198,156 @@
     <!-- Contenedor Oculto de Impresión PDF de Resumen de Proyecto -->
     <div id="prj-printable-report" class="hidden"></div>
 
+    <!-- Modal Exportar Copia General (Doble Contraseña + Ojo + Pista + Clave de Recuperación) -->
+    <div id="exportBackupModal" class="fixed inset-0 bg-black/65 backdrop-blur-sm flex items-center justify-center hidden z-[80] p-4" onclick="if(event.target===this) closeExportBackupModal()">
+        <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-2xl max-w-lg w-full p-6 space-y-4 border border-gray-200 dark:border-gray-700 max-h-[92vh] overflow-y-auto">
+            <div class="flex justify-between items-center border-b border-gray-100 dark:border-gray-700 pb-3">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 bg-brand-50 dark:bg-brand-900/40 text-brand-600 dark:text-brand-400 rounded-xl flex items-center justify-center font-bold text-lg">
+                        <i class="fa-solid fa-shield-halved"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-base font-bold text-gray-900 dark:text-white">Exportar Copia de Seguridad General</h3>
+                        <p class="text-xs text-gray-400">Protege tus contraseñas y API Key con cifrado AES-256-GCM</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeExportBackupModal()" class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"><i class="fa-solid fa-xmark text-lg"></i></button>
+            </div>
+
+            <form onsubmit="submitEncryptedBackupExport(event)" class="space-y-3.5 text-xs">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block font-bold text-gray-700 dark:text-gray-300 mb-1">Contraseña de cifrado *</label>
+                        <div class="relative">
+                            <input type="password" id="expBackupPwd1" required oninput="validateExportBackupPasswords()" placeholder="Escribe contraseña..." class="w-full pl-3 pr-9 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white font-semibold focus:ring-2 focus:ring-brand-500 focus:outline-none">
+                            <button type="button" onclick="toggleInputPasswordVisibility('expBackupPwd1', 'expBackupEye1')" class="absolute inset-y-0 right-0 px-2.5 text-gray-400 hover:text-brand-600 flex items-center" title="Mostrar / ocultar contraseña">
+                                <i id="expBackupEye1" class="fa-solid fa-eye"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block font-bold text-gray-700 dark:text-gray-300 mb-1">Repetir contraseña *</label>
+                        <div class="relative">
+                            <input type="password" id="expBackupPwd2" required oninput="validateExportBackupPasswords()" placeholder="Repite contraseña..." class="w-full pl-3 pr-9 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white font-semibold focus:ring-2 focus:ring-brand-500 focus:outline-none">
+                            <button type="button" onclick="toggleInputPasswordVisibility('expBackupPwd2', 'expBackupEye2')" class="absolute inset-y-0 right-0 px-2.5 text-gray-400 hover:text-brand-600 flex items-center" title="Mostrar / ocultar contraseña">
+                                <i id="expBackupEye2" class="fa-solid fa-eye"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="expBackupMatchHint" class="hidden text-[11px] font-bold"></div>
+
+                <div>
+                    <label class="block font-semibold text-gray-700 dark:text-gray-300 mb-1">Pista / Indicio para recordar la contraseña <span class="text-gray-400 font-normal">(opcional)</span></label>
+                    <input type="text" id="expBackupHint" placeholder="Ej: Año de apertura + iniciales empresa (no pongas la clave real)" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white text-xs focus:ring-2 focus:ring-brand-500 focus:outline-none">
+                </div>
+
+                <!-- Bloque de Clave de Recuperación de Emergencia -->
+                <div class="bg-amber-50/80 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-xl p-3.5 space-y-2">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <span class="font-bold text-amber-950 dark:text-amber-200 flex items-center gap-1.5">
+                            <i class="fa-solid fa-life-ring text-amber-600"></i>
+                            <span>Código de Recuperación de Emergencia:</span>
+                        </span>
+                        <div class="flex items-center gap-1.5">
+                            <button type="button" onclick="copyCurrentRecoveryKey()" class="px-2 py-1 bg-white dark:bg-gray-800 hover:bg-amber-100 text-amber-900 dark:text-amber-200 border border-amber-300 dark:border-amber-700 rounded-lg text-[11px] font-bold transition flex items-center gap-1" title="Copiar código al portapapeles">
+                                <i class="fa-regular fa-copy"></i> Copiar
+                            </button>
+                            <button type="button" onclick="downloadRecoveryKeyTxt()" class="px-2 py-1 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-[11px] font-bold transition flex items-center gap-1" title="Descargar archivo .TXT para guardar en vuestro servidor">
+                                <i class="fa-solid fa-download"></i> Guardar .TXT
+                            </button>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <input type="text" id="expBackupRecoveryKeyDisplay" readonly class="flex-1 px-2.5 py-1.5 bg-white dark:bg-gray-900 border border-amber-300 dark:border-amber-700 rounded-lg font-mono font-black text-xs text-amber-900 dark:text-amber-200 tracking-wider select-all">
+                        <button type="button" onclick="regenerateExportRecoveryKey()" class="p-1.5 text-amber-700 hover:text-amber-900 dark:text-amber-300" title="Generar nuevo código">
+                            <i class="fa-solid fa-rotate"></i>
+                        </button>
+                    </div>
+                    <p class="text-[11px] text-amber-900/90 dark:text-amber-300 leading-snug">
+                        Si olvidas tu contraseña en el futuro, podrás abrir esta copia usando este código. Guárdalo en un lugar seguro (por ejemplo en vuestra carpeta del servidor).
+                    </p>
+                </div>
+
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-3 border-t border-gray-100 dark:border-gray-700">
+                    <button type="button" onclick="exportUnencryptedBackupFromModal()" class="px-3 py-2 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-xl text-[11px] font-semibold transition flex items-center justify-center gap-1.5" title="Exportar JSON sin cifrar (excluirá contraseñas de Plataformas y API Key)">
+                        <i class="fa-solid fa-lock-open text-amber-500"></i> Descargar sin cifrar
+                    </button>
+                    <div class="flex items-center justify-end gap-2">
+                        <button type="button" onclick="closeExportBackupModal()" class="px-3.5 py-2 border border-gray-300 dark:border-gray-600 rounded-xl font-semibold">Cancelar</button>
+                        <button type="submit" id="btnSubmitEncryptedBackup" class="px-4 py-2.5 bg-brand-600 hover:bg-brand-700 text-white rounded-xl font-bold shadow-lg transition flex items-center gap-1.5">
+                            <i class="fa-solid fa-lock"></i> Descargar Copia Cifrada
+                        </button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal Descifrar Copia General (Contraseña o Clave de Recuperación + Ojo + Pista) -->
+    <div id="decryptBackupModal" class="fixed inset-0 bg-black/65 backdrop-blur-sm flex items-center justify-center hidden z-[85] p-4" onclick="if(event.target===this) closeDecryptBackupModal()">
+        <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-2xl max-w-md w-full p-6 space-y-4 border border-gray-200 dark:border-gray-700">
+            <div class="flex justify-between items-center border-b border-gray-100 dark:border-gray-700 pb-3">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 bg-brand-50 dark:bg-brand-900/40 text-brand-600 dark:text-brand-400 rounded-xl flex items-center justify-center font-bold text-lg">
+                        <i class="fa-solid fa-key"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-base font-bold text-gray-900 dark:text-white">Descifrar Copia de Seguridad</h3>
+                        <p class="text-xs text-gray-400">Archivo protegido con cifrado AES-256-GCM</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeDecryptBackupModal()" class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"><i class="fa-solid fa-xmark text-lg"></i></button>
+            </div>
+
+            <div id="decBackupHintBox" class="hidden bg-blue-50 dark:bg-blue-900/25 border border-blue-200 dark:border-blue-800 rounded-xl p-3 text-xs text-blue-950 dark:text-blue-100 flex items-start gap-2">
+                <i class="fa-solid fa-lightbulb text-amber-500 mt-0.5"></i>
+                <div>
+                    <span class="font-bold">Pista guardada:</span>
+                    <span id="decBackupHintText"></span>
+                </div>
+            </div>
+
+            <form onsubmit="submitDecryptBackupModal(event)" class="space-y-3.5 text-xs">
+                <div id="decBackupPwdSection">
+                    <label class="block font-bold text-gray-700 dark:text-gray-300 mb-1">Contraseña de la copia *</label>
+                    <div class="relative">
+                        <input type="password" id="decBackupPwdInput" placeholder="Introduce tu contraseña..." class="w-full pl-3 pr-9 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white font-semibold focus:ring-2 focus:ring-brand-500 focus:outline-none">
+                        <button type="button" onclick="toggleInputPasswordVisibility('decBackupPwdInput', 'decBackupEye')" class="absolute inset-y-0 right-0 px-2.5 text-gray-400 hover:text-brand-600 flex items-center" title="Mostrar / ocultar contraseña">
+                            <i id="decBackupEye" class="fa-solid fa-eye"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <div id="decBackupRecoverySection" class="hidden space-y-2 bg-amber-50/70 dark:bg-amber-900/20 p-3 rounded-xl border border-amber-200 dark:border-amber-800">
+                    <label class="block font-bold text-amber-950 dark:text-amber-200">Código de Recuperación de Emergencia *</label>
+                    <input type="text" id="decBackupRecoveryInput" placeholder="SLV-XXXX-XXXX-XXXX-XXXX" class="w-full px-3 py-2 border border-amber-300 dark:border-amber-700 rounded-lg bg-white dark:bg-gray-800 font-mono font-bold text-xs uppercase focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                    <div class="flex items-center justify-between pt-1">
+                        <span class="text-[11px] text-amber-800 dark:text-amber-300">O carga el archivo .TXT descargado:</span>
+                        <label class="px-2.5 py-1 bg-white dark:bg-gray-800 hover:bg-amber-100 border border-amber-300 dark:border-amber-700 rounded-lg text-[11px] font-bold cursor-pointer">
+                            <i class="fa-solid fa-file-lines mr-1"></i> Cargar .TXT
+                            <input type="file" accept=".txt" onchange="loadRecoveryKeyFromTxtFile(event)" class="hidden">
+                        </label>
+                    </div>
+                </div>
+
+                <div id="decBackupErrorBox" class="hidden p-2.5 rounded-lg bg-red-50 dark:bg-red-900/30 border border-red-200 dark:border-red-800 text-red-700 dark:text-red-300 font-semibold text-[11px]"></div>
+
+                <div class="flex items-center justify-between pt-1">
+                    <button type="button" id="btnToggleRecoveryMode" onclick="toggleDecryptRecoveryMode()" class="text-[11px] text-brand-600 dark:text-brand-400 hover:underline font-bold">
+                        ¿Olvidaste la contraseña? Usar Código de Recuperación
+                    </button>
+                </div>
+
+                <div class="flex justify-end gap-2 pt-2 border-t border-gray-100 dark:border-gray-700">
+                    <button type="button" onclick="closeDecryptBackupModal()" class="px-3.5 py-2 border border-gray-300 dark:border-gray-600 rounded-xl font-semibold">Cancelar</button>
+                    <button type="submit" id="btnSubmitDecryptBackup" class="px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white rounded-xl font-bold shadow">Descifrar y Continuar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <!-- Footer -->    <!-- Footer -->
     <footer class="py-4 text-center text-xs text-gray-400 dark:text-gray-500 border-t border-gray-200 dark:border-gray-800 mt-auto">
         Aplicación HTML local integrada · Sol i Vent Paisajes S.L.
@@ -4531,31 +4685,107 @@
             return arr;
         }
 
-        async function encryptPayloadWithPassword(plainObject, password) {
+        function generateBackupRecoveryCode() {
+            const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+            const randBytes = crypto.getRandomValues(new Uint8Array(16));
+            let groups = [];
+            for (let g = 0; g < 4; g++) {
+                let part = '';
+                for (let i = 0; i < 4; i++) {
+                    part += chars[randBytes[g * 4 + i] % chars.length];
+                }
+                groups.push(part);
+            }
+            return 'SLV-' + groups.join('-');
+        }
+
+        function normalizeRecoveryCode(code) {
+            return String(code || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+        }
+
+        async function encryptPayloadWithPassword(plainObject, password, recoveryCode = '', hint = '') {
+            // 1. Generar clave maestra aleatoria de datos (DEK) de 256 bits
+            const dekBytes = crypto.getRandomValues(new Uint8Array(32));
+            const dekKey = await crypto.subtle.importKey('raw', dekBytes, { name: 'AES-GCM' }, false, ['encrypt']);
+
+            // 2. Cifrar el contenido real de la suite con la DEK
+            const dataIv = crypto.getRandomValues(new Uint8Array(12));
+            const encodedPayload = new TextEncoder().encode(JSON.stringify(plainObject));
+            const cipherBuf = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: dataIv }, dekKey, encodedPayload);
+
+            // 3. Envolver la DEK con la contraseña del usuario
             const salt = crypto.getRandomValues(new Uint8Array(16));
-            const iv = crypto.getRandomValues(new Uint8Array(12));
-            const key = await deriveBackupAesKey(password, salt);
-            const encoded = new TextEncoder().encode(JSON.stringify(plainObject));
-            const cipherBuf = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, encoded);
-            return {
+            const keyIv = crypto.getRandomValues(new Uint8Array(12));
+            const pwdKey = await deriveBackupAesKey(password, salt);
+            const wrappedDekBuf = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: keyIv }, pwdKey, dekBytes);
+
+            const result = {
                 app: 'Solivent_Suite_Herramientas_Encrypted',
-                version: 'v36',
+                version: 'v37',
                 encrypted: true,
                 kdf: 'PBKDF2-SHA256-150000',
                 cipher: 'AES-256-GCM',
                 exportedAt: new Date().toISOString(),
+                hint: String(hint || '').trim(),
                 salt: bytesToBase64(salt),
-                iv: bytesToBase64(iv),
+                keyIv: bytesToBase64(keyIv),
+                wrappedDek: bytesToBase64(new Uint8Array(wrappedDekBuf)),
+                iv: bytesToBase64(dataIv),
                 ciphertext: bytesToBase64(new Uint8Array(cipherBuf))
             };
+
+            // 4. Si hay código de recuperación, envolver también la DEK con dicho código
+            const normRec = normalizeRecoveryCode(recoveryCode);
+            if (normRec.length >= 8) {
+                const recSalt = crypto.getRandomValues(new Uint8Array(16));
+                const recIv = crypto.getRandomValues(new Uint8Array(12));
+                const recKey = await deriveBackupAesKey(normRec, recSalt);
+                const recWrappedDekBuf = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: recIv }, recKey, dekBytes);
+                result.hasRecovery = true;
+                result.recSalt = bytesToBase64(recSalt);
+                result.recIv = bytesToBase64(recIv);
+                result.recWrappedDek = bytesToBase64(new Uint8Array(recWrappedDekBuf));
+            }
+
+            return result;
         }
 
-        async function decryptPayloadWithPassword(encryptedObj, password) {
-            const salt = base64ToBytes(encryptedObj.salt);
+        async function decryptPayloadWithPassword(encryptedObj, secretInput, useRecovery = false) {
             const iv = base64ToBytes(encryptedObj.iv);
             const ciphertext = base64ToBytes(encryptedObj.ciphertext);
-            const key = await deriveBackupAesKey(password, salt);
-            const plainBuf = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ciphertext);
+
+            // Compatibilidad con copias cifradas antiguas (v36 sin wrappedDek)
+            if (!encryptedObj.wrappedDek) {
+                if (useRecovery) throw new Error('Esta copia antigua no tiene código de recuperación.');
+                const salt = base64ToBytes(encryptedObj.salt);
+                const key = await deriveBackupAesKey(secretInput, salt);
+                const plainBuf = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ciphertext);
+                return JSON.parse(new TextDecoder().decode(plainBuf));
+            }
+
+            let dekBytes;
+            if (useRecovery) {
+                if (!encryptedObj.hasRecovery || !encryptedObj.recWrappedDek) {
+                    throw new Error('Este archivo no dispone de código de recuperación.');
+                }
+                const normRec = normalizeRecoveryCode(secretInput);
+                const recSalt = base64ToBytes(encryptedObj.recSalt);
+                const recIv = base64ToBytes(encryptedObj.recIv);
+                const recWrappedDek = base64ToBytes(encryptedObj.recWrappedDek);
+                const recKey = await deriveBackupAesKey(normRec, recSalt);
+                const rawDekBuf = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: recIv }, recKey, recWrappedDek);
+                dekBytes = new Uint8Array(rawDekBuf);
+            } else {
+                const salt = base64ToBytes(encryptedObj.salt);
+                const keyIv = base64ToBytes(encryptedObj.keyIv);
+                const wrappedDek = base64ToBytes(encryptedObj.wrappedDek);
+                const pwdKey = await deriveBackupAesKey(secretInput, salt);
+                const rawDekBuf = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: keyIv }, pwdKey, wrappedDek);
+                dekBytes = new Uint8Array(rawDekBuf);
+            }
+
+            const dekKey = await crypto.subtle.importKey('raw', dekBytes, { name: 'AES-GCM' }, false, ['decrypt']);
+            const plainBuf = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, dekKey, ciphertext);
             return JSON.parse(new TextDecoder().decode(plainBuf));
         }
 
@@ -4568,7 +4798,7 @@
 
             return {
                 app: 'Solivent_Suite_Herramientas',
-                version: 'v36',
+                version: 'v37',
                 exportedAt: new Date().toISOString(),
                 includesSecrets: Boolean(includeSecrets),
                 data: {
@@ -4610,35 +4840,7 @@
             updateAutoBackupUI();
         }
 
-        async function exportFullSuiteBackup(silent = false) {
-            let payloadToSave = null;
-            let suffix = '';
-
-            if (!silent && window.crypto && window.crypto.subtle) {
-                const pwd = prompt(
-                    'SEGURIDAD DE COPIA DE SEGURIDAD:\n\n' +
-                    '• Escribe una CONTRASEÑA para cifrar la copia con AES-256 (incluirá contraseñas y API Key protegidas).\n' +
-                    '• O déjalo en BLANCO y pulsa Aceptar para descargar la copia sin contraseñas ni API Key en texto plano:'
-                );
-                if (pwd === null) return; // Cancelado por el usuario
-                if (pwd.trim().length > 0) {
-                    const rawPayload = buildFullSuitePayload(true);
-                    payloadToSave = await encryptPayloadWithPassword(rawPayload, pwd.trim());
-                    suffix = '_CIFRADA';
-                } else {
-                    const confirmUnencrypted = confirm(
-                        'ATENCIÓN: Has dejado la contraseña en blanco.\n\n' +
-                        'El archivo sin cifrar NO incluirá las contraseñas de Plataformas ni la API Key de Gemini.\n\n' +
-                        '¿Deseas continuar y descargar la copia sin contraseñas?'
-                    );
-                    if (!confirmUnencrypted) return;
-                    payloadToSave = buildFullSuitePayload(false);
-                }
-            } else {
-                // En copias automáticas en segundo plano no se exportan secretos en claro
-                payloadToSave = buildFullSuitePayload(false);
-            }
-
+        function downloadBackupJsonFile(payloadToSave, suffix = '', silent = false) {
             const blob = new Blob([JSON.stringify(payloadToSave, null, 2)], { type: 'application/json' });
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
@@ -4648,10 +4850,166 @@
             a.click();
             document.body.removeChild(a);
             URL.revokeObjectURL(url);
+            if (suffix === '_CIFRADA') {
+                localStorage.setItem('solivent_last_encrypted_backup', String(Date.now()));
+            }
             markFullBackupCompleted();
             if (!silent) {
                 showToast(suffix ? 'Copia general cifrada con AES-256 descargada' : 'Copia general descargada (sin secretos en claro)');
             }
+        }
+
+        function toggleInputPasswordVisibility(inputId, eyeIconId) {
+            const inp = document.getElementById(inputId);
+            const eye = document.getElementById(eyeIconId);
+            if (!inp) return;
+            if (inp.type === 'password') {
+                inp.type = 'text';
+                if (eye) eye.className = 'fa-solid fa-eye-slash text-brand-600';
+            } else {
+                inp.type = 'password';
+                if (eye) eye.className = 'fa-solid fa-eye';
+            }
+        }
+
+        function regenerateExportRecoveryKey() {
+            const el = document.getElementById('expBackupRecoveryKeyDisplay');
+            if (el) el.value = generateBackupRecoveryCode();
+        }
+
+        function copyCurrentRecoveryKey() {
+            const code = document.getElementById('expBackupRecoveryKeyDisplay')?.value || '';
+            if (!code) return;
+            if (typeof copyText === 'function') {
+                copyText(code, 'Código de recuperación copiado');
+            } else if (navigator.clipboard) {
+                navigator.clipboard.writeText(code);
+                showToast('Código de recuperación copiado');
+            }
+        }
+
+        function downloadRecoveryKeyTxt() {
+            const code = document.getElementById('expBackupRecoveryKeyDisplay')?.value || '';
+            const hint = (document.getElementById('expBackupHint')?.value || '').trim();
+            if (!code) return;
+            const fecha = new Date().toLocaleString('es-ES');
+            const text =
+                '============================================================\n' +
+                '  CÓDIGO DE RECUPERACIÓN - SUITE DE HERRAMIENTAS SOL I VENT\n' +
+                '============================================================\n\n' +
+                `Fecha de generación : ${fecha}\n` +
+                `Código recuperación : ${code}\n` +
+                (hint ? `Pista de contraseña : ${hint}\n` : '') +
+                '\nINSTRUCCIONES:\n' +
+                'Guarda este archivo en un lugar seguro (ej. carpeta compartida del servidor).\n' +
+                'Si olvidas la contraseña de tu copia de seguridad cifrada (.json), al importarla\n' +
+                'pulsa "¿Olvidaste la contraseña? Usar Código de Recuperación" e introduce este código.\n';
+            const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `CLAVE_RECUPERACION_SUITE_${new Date().toISOString().slice(0, 10)}.txt`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast('Archivo de recuperación .TXT descargado');
+        }
+
+        function validateExportBackupPasswords() {
+            const p1 = document.getElementById('expBackupPwd1')?.value || '';
+            const p2 = document.getElementById('expBackupPwd2')?.value || '';
+            const hintEl = document.getElementById('expBackupMatchHint');
+            if (!hintEl) return p1.trim().length > 0 && p1 === p2;
+
+            if (!p1 && !p2) {
+                hintEl.classList.add('hidden');
+                return false;
+            }
+            hintEl.classList.remove('hidden');
+            if (p1 !== p2) {
+                hintEl.className = 'text-[11px] font-bold text-red-600 dark:text-red-400 flex items-center gap-1';
+                hintEl.innerHTML = '<i class="fa-solid fa-circle-xmark"></i> Las contraseñas no coinciden todavía.';
+                return false;
+            }
+            hintEl.className = 'text-[11px] font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1';
+            hintEl.innerHTML = '<i class="fa-solid fa-circle-check"></i> Las contraseñas coinciden correctamente.';
+            return true;
+        }
+
+        function openExportBackupModal() {
+            const modal = document.getElementById('exportBackupModal');
+            if (!modal) return;
+            const p1 = document.getElementById('expBackupPwd1');
+            const p2 = document.getElementById('expBackupPwd2');
+            const hint = document.getElementById('expBackupHint');
+            const matchHint = document.getElementById('expBackupMatchHint');
+            if (p1) { p1.value = ''; p1.type = 'password'; }
+            if (p2) { p2.value = ''; p2.type = 'password'; }
+            if (hint) hint.value = '';
+            if (matchHint) matchHint.classList.add('hidden');
+            const eye1 = document.getElementById('expBackupEye1');
+            const eye2 = document.getElementById('expBackupEye2');
+            if (eye1) eye1.className = 'fa-solid fa-eye';
+            if (eye2) eye2.className = 'fa-solid fa-eye';
+            regenerateExportRecoveryKey();
+            modal.classList.remove('hidden');
+            setTimeout(() => { if (p1) p1.focus(); }, 50);
+        }
+
+        function closeExportBackupModal() {
+            const modal = document.getElementById('exportBackupModal');
+            if (modal) modal.classList.add('hidden');
+        }
+
+        async function submitEncryptedBackupExport(e) {
+            e.preventDefault();
+            const p1 = (document.getElementById('expBackupPwd1')?.value || '').trim();
+            const p2 = (document.getElementById('expBackupPwd2')?.value || '').trim();
+            const hint = (document.getElementById('expBackupHint')?.value || '').trim();
+            const recoveryCode = document.getElementById('expBackupRecoveryKeyDisplay')?.value || '';
+
+            if (!p1) {
+                showToast('Escribe una contraseña de cifrado');
+                return;
+            }
+            if (p1 !== p2) {
+                validateExportBackupPasswords();
+                showToast('Las dos contraseñas deben coincidir');
+                return;
+            }
+
+            const btn = document.getElementById('btnSubmitEncryptedBackup');
+            if (btn) btn.disabled = true;
+            try {
+                const rawPayload = buildFullSuitePayload(true);
+                const encryptedPayload = await encryptPayloadWithPassword(rawPayload, p1, recoveryCode, hint);
+                closeExportBackupModal();
+                downloadBackupJsonFile(encryptedPayload, '_CIFRADA', false);
+            } finally {
+                if (btn) btn.disabled = false;
+            }
+        }
+
+        function exportUnencryptedBackupFromModal() {
+            const confirmUnencrypted = confirm(
+                'ATENCIÓN: Vas a descargar la copia SIN CIFRAR.\n\n' +
+                'El archivo resultante NO incluirá las contraseñas de Plataformas ni la API Key de Gemini.\n\n' +
+                '¿Deseas continuar y descargar la copia sin contraseñas?'
+            );
+            if (!confirmUnencrypted) return;
+            closeExportBackupModal();
+            downloadBackupJsonFile(buildFullSuitePayload(false), '', false);
+        }
+
+        async function exportFullSuiteBackup(silent = false) {
+            if (!silent && window.crypto && window.crypto.subtle && document.getElementById('exportBackupModal')) {
+                openExportBackupModal();
+                return;
+            }
+            // En copias automáticas en segundo plano no se exportan secretos en claro
+            const payloadToSave = buildFullSuitePayload(false);
+            downloadBackupJsonFile(payloadToSave, '', silent);
         }
 
         // --- PROGRAMADOR DE COPIAS DE SEGURIDAD ---
@@ -4825,16 +5183,26 @@
             }
         }
 
+        function getBackupRotationStamp() {
+            const now = new Date();
+            const yyyy = now.getFullYear();
+            const mm = String(now.getMonth() + 1).padStart(2, '0');
+            const dd = String(now.getDate()).padStart(2, '0');
+            const hh = String(now.getHours()).padStart(2, '0');
+            const mi = String(now.getMinutes()).padStart(2, '0');
+            return `${yyyy}-${mm}-${dd}_${hh}${mi}`;
+        }
+
         async function runScheduledBackupNow() {
-            const payload = buildFullSuitePayload();
+            const payload = buildFullSuitePayload(false);
             const jsonStr = JSON.stringify(payload, null, 2);
-            const fileName = `BACKUP_AUTO_SUITE_SOLIVENT_${new Date().toISOString().slice(0, 10)}.json`;
+            const fileName = `BACKUP_AUTO_SUITE_SOLIVENT_${getBackupRotationStamp()}.json`;
 
             if (autoBackupDirHandle) {
                 const written = await writeBackupToLinkedFolder(jsonStr, fileName);
                 if (written) {
                     markFullBackupCompleted();
-                    showToast(`Copia guardada en carpeta "${autoBackupDirHandle.name}"`);
+                    showToast(`Copia guardada en carpeta "${autoBackupDirHandle.name}" (${fileName})`);
                     return;
                 }
             }
@@ -4872,6 +5240,22 @@
             const modalNext = document.getElementById('modalNextBackupText');
             if (modalLast) modalLast.innerText = lastStr;
             if (modalNext) modalNext.innerText = nextStr;
+
+            // Aviso discreto si han pasado más de 15 días sin una Copia General Cifrada (que incluye contraseñas)
+            const encBadge = document.getElementById('encryptedBackupReminderBadge');
+            const encTxt = document.getElementById('encryptedBackupReminderText');
+            if (encBadge && encTxt) {
+                const lastEncTs = parseInt(localStorage.getItem('solivent_last_encrypted_backup') || '0', 10);
+                const fifteenDaysMs = 15 * 24 * 60 * 60 * 1000;
+                const hasPlatforms = typeof getPlatforms === 'function' && getPlatforms().some(p => p && p.pass && String(p.pass).trim() !== '');
+                if (hasPlatforms && (!lastEncTs || (Date.now() - lastEncTs) > fifteenDaysMs)) {
+                    const daysAgo = lastEncTs ? Math.floor((Date.now() - lastEncTs) / (24 * 60 * 60 * 1000)) : null;
+                    encTxt.innerText = daysAgo !== null ? `Copia cifrada hace ${daysAgo}d` : 'Sin copia cifrada';
+                    encBadge.classList.remove('hidden');
+                } else {
+                    encBadge.classList.add('hidden');
+                }
+            }
         }
 
         async function checkScheduledBackupDue() {
@@ -4893,10 +5277,10 @@
                 return;
             }
 
-            // Modo auto_download: intentar guardar en carpeta vinculada o descargar automáticamente
-            const payload = buildFullSuitePayload();
+            // Modo auto_download: intentar guardar en carpeta vinculada o descargar automáticamente (sin secretos en claro)
+            const payload = buildFullSuitePayload(false);
             const jsonStr = JSON.stringify(payload, null, 2);
-            const fileName = `BACKUP_AUTO_SUITE_SOLIVENT_${new Date().toISOString().slice(0, 10)}.json`;
+            const fileName = `BACKUP_AUTO_SUITE_SOLIVENT_${getBackupRotationStamp()}.json`;
 
             if (autoBackupDirHandle) {
                 const written = await writeBackupToLinkedFolder(jsonStr, fileName);
@@ -4927,6 +5311,137 @@
             autoBackupSupervisorTimer = setInterval(checkScheduledBackupDue, 60 * 1000);
         }
 
+        let pendingDecryptEncryptedObj = null;
+        let pendingDecryptResolve = null;
+        let decryptUseRecoveryMode = false;
+
+        function promptDecryptBackupModal(encryptedObj) {
+            return new Promise((resolve) => {
+                pendingDecryptEncryptedObj = encryptedObj;
+                pendingDecryptResolve = resolve;
+                decryptUseRecoveryMode = false;
+
+                const hintBox = document.getElementById('decBackupHintBox');
+                const hintText = document.getElementById('decBackupHintText');
+                if (hintBox && hintText) {
+                    if (encryptedObj.hint && String(encryptedObj.hint).trim()) {
+                        hintText.innerText = encryptedObj.hint;
+                        hintBox.classList.remove('hidden');
+                    } else {
+                        hintBox.classList.add('hidden');
+                    }
+                }
+
+                const pwdSec = document.getElementById('decBackupPwdSection');
+                const recSec = document.getElementById('decBackupRecoverySection');
+                const toggleBtn = document.getElementById('btnToggleRecoveryMode');
+                const pwdInp = document.getElementById('decBackupPwdInput');
+                const recInp = document.getElementById('decBackupRecoveryInput');
+                const errBox = document.getElementById('decBackupErrorBox');
+                const eye = document.getElementById('decBackupEye');
+
+                if (pwdSec) pwdSec.classList.remove('hidden');
+                if (recSec) recSec.classList.add('hidden');
+                if (pwdInp) { pwdInp.value = ''; pwdInp.type = 'password'; }
+                if (recInp) recInp.value = '';
+                if (errBox) errBox.classList.add('hidden');
+                if (eye) eye.className = 'fa-solid fa-eye';
+
+                if (toggleBtn) {
+                    if (encryptedObj.hasRecovery) {
+                        toggleBtn.classList.remove('hidden');
+                        toggleBtn.innerText = '¿Olvidaste la contraseña? Usar Código de Recuperación';
+                    } else {
+                        toggleBtn.classList.add('hidden');
+                    }
+                }
+
+                const modal = document.getElementById('decryptBackupModal');
+                if (modal) modal.classList.remove('hidden');
+                setTimeout(() => { if (pwdInp) pwdInp.focus(); }, 50);
+            });
+        }
+
+        function closeDecryptBackupModal(result = null) {
+            const modal = document.getElementById('decryptBackupModal');
+            if (modal) modal.classList.add('hidden');
+            const resFn = pendingDecryptResolve;
+            pendingDecryptResolve = null;
+            pendingDecryptEncryptedObj = null;
+            if (typeof resFn === 'function') resFn(result);
+        }
+
+        function toggleDecryptRecoveryMode() {
+            decryptUseRecoveryMode = !decryptUseRecoveryMode;
+            const pwdSec = document.getElementById('decBackupPwdSection');
+            const recSec = document.getElementById('decBackupRecoverySection');
+            const toggleBtn = document.getElementById('btnToggleRecoveryMode');
+            const errBox = document.getElementById('decBackupErrorBox');
+            if (errBox) errBox.classList.add('hidden');
+
+            if (decryptUseRecoveryMode) {
+                if (pwdSec) pwdSec.classList.add('hidden');
+                if (recSec) recSec.classList.remove('hidden');
+                if (toggleBtn) toggleBtn.innerText = 'Volver a introducir contraseña habitual';
+                setTimeout(() => document.getElementById('decBackupRecoveryInput')?.focus(), 40);
+            } else {
+                if (pwdSec) pwdSec.classList.remove('hidden');
+                if (recSec) recSec.classList.add('hidden');
+                if (toggleBtn) toggleBtn.innerText = '¿Olvidaste la contraseña? Usar Código de Recuperación';
+                setTimeout(() => document.getElementById('decBackupPwdInput')?.focus(), 40);
+            }
+        }
+
+        function loadRecoveryKeyFromTxtFile(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (evt) => {
+                const txt = String(evt.target.result || '');
+                const match = txt.match(/SLV-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}/i);
+                const recInp = document.getElementById('decBackupRecoveryInput');
+                if (match && recInp) {
+                    recInp.value = match[0].toUpperCase();
+                    showToast('Código de recuperación cargado desde el archivo');
+                } else {
+                    showToast('No se encontró un código SLV-... válido en el archivo');
+                }
+            };
+            reader.readAsText(file);
+            e.target.value = '';
+        }
+
+        async function submitDecryptBackupModal(e) {
+            e.preventDefault();
+            if (!pendingDecryptEncryptedObj) return;
+            const errBox = document.getElementById('decBackupErrorBox');
+            const secret = decryptUseRecoveryMode
+                ? (document.getElementById('decBackupRecoveryInput')?.value || '').trim()
+                : (document.getElementById('decBackupPwdInput')?.value || '').trim();
+
+            if (!secret) {
+                if (errBox) {
+                    errBox.innerText = decryptUseRecoveryMode
+                        ? 'Introduce el código de recuperación.'
+                        : 'Introduce la contraseña de la copia.';
+                    errBox.classList.remove('hidden');
+                }
+                return;
+            }
+
+            try {
+                const decrypted = await decryptPayloadWithPassword(pendingDecryptEncryptedObj, secret, decryptUseRecoveryMode);
+                closeDecryptBackupModal(decrypted);
+            } catch (err) {
+                if (errBox) {
+                    errBox.innerText = decryptUseRecoveryMode
+                        ? 'Código de recuperación incorrecto o archivo dañado.'
+                        : 'Contraseña incorrecta. Comprueba mayúsculas/minúsculas o usa el código de recuperación.';
+                    errBox.classList.remove('hidden');
+                }
+            }
+        }
+
         function importFullSuiteBackup(e) {
             const file = e.target.files[0];
             if (!file) return;
@@ -4936,16 +5451,11 @@
                 try {
                     let parsed = JSON.parse(evt.target.result);
 
-                    // Si el respaldo está cifrado con AES-256-GCM, pedir contraseña para descifrar
+                    // Si el respaldo está cifrado con AES-256-GCM, abrir modal de descifrado (Contraseña o Código de Recuperación)
                     if (parsed && parsed.app === 'Solivent_Suite_Herramientas_Encrypted' && parsed.encrypted) {
-                        const pwd = prompt('Esta copia de seguridad está cifrada con AES-256.\nIntroduce la contraseña para descifrarla:');
-                        if (!pwd) return;
-                        try {
-                            parsed = await decryptPayloadWithPassword(parsed, pwd.trim());
-                        } catch (decErr) {
-                            alert('Contraseña incorrecta o archivo dañado. No se ha podido descifrar la copia.');
-                            return;
-                        }
+                        const decryptedObj = await promptDecryptBackupModal(parsed);
+                        if (!decryptedObj) return;
+                        parsed = decryptedObj;
                     }
 
                     // Caso 1: Copia de Seguridad General completa
@@ -11333,7 +11843,7 @@ REGLAS:
                                     <span class="text-[11px] text-gray-400 ml-1">${escapeHtml(dateFormatted)}</span>
                                 </div>
                             </div>
-                            <div class="text-xs text-gray-800 dark:text-gray-200 whitespace-pre-wrap leading-relaxed break-words overflow-x-auto">${formatMailBodyWithLinks(m)}</div>
+                            ${renderSandboxedMailBody(m)}
                             ${attHtml}
                         </div>
                     `;
@@ -18557,6 +19067,64 @@ ${snippet}`;
                 const safeHref = escapeHtml(sanitizeUrl(href));
                 return `<a href="${safeHref}" target="_blank" rel="noopener noreferrer" class="text-brand-600 dark:text-brand-400 underline font-semibold hover:text-brand-800 break-all">${match}</a>`;
             });
+        }
+
+        function autoResizeMailIframe(iframe) {
+            try {
+                if (!iframe || !iframe.contentWindow || !iframe.contentWindow.document) return;
+                const doc = iframe.contentWindow.document;
+                const h = Math.max(
+                    80,
+                    doc.body ? doc.body.scrollHeight : 0,
+                    doc.documentElement ? doc.documentElement.scrollHeight : 0
+                );
+                iframe.style.height = Math.min(h + 24, 900) + 'px';
+            } catch (e) {}
+        }
+
+        function buildSandboxedMailSrcdoc(rawHtml) {
+            let cleaned = String(rawHtml || '');
+            // Eliminar etiquetas <script> y manejadores inline por defensa en profundidad adicional al sandbox
+            cleaned = cleaned.replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '');
+            const baseHead = `<!DOCTYPE html><html><head><meta charset="UTF-8"><base target="_blank" rel="noopener noreferrer"><style>
+                body {
+                    margin: 0;
+                    padding: 8px 4px;
+                    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+                    font-size: 13px;
+                    line-height: 1.5;
+                    color: #1f2937;
+                    background: #ffffff;
+                    word-wrap: break-word;
+                    overflow-wrap: break-word;
+                }
+                img { max-width: 100%; height: auto; }
+                table { max-width: 100% !important; border-collapse: collapse; }
+                a { color: #2563eb; text-decoration: underline; }
+                blockquote { border-left: 3px solid #cbd5e1; margin: 8px 0; padding-left: 10px; color: #475569; }
+            </style></head><body>`;
+            return baseHead + cleaned + '</body></html>';
+        }
+
+        function renderSandboxedMailBody(msg) {
+            if (!msg) return '';
+            if (msg.bodyHtml && String(msg.bodyHtml).trim()) {
+                const srcdocEscaped = escapeHtml(buildSandboxedMailSrcdoc(msg.bodyHtml));
+                return `
+                    <div class="rounded-lg border border-gray-200 dark:border-gray-600 bg-white overflow-hidden">
+                        <iframe
+                            sandbox="allow-popups allow-popups-to-escape-sandbox"
+                            referrerpolicy="no-referrer"
+                            srcdoc="${srcdocEscaped}"
+                            onload="autoResizeMailIframe(this)"
+                            class="w-full border-0 block bg-white"
+                            style="height: 220px;"
+                            title="Contenido aislado del correo electrónico">
+                        </iframe>
+                    </div>
+                `;
+            }
+            return `<div class="text-xs text-gray-800 dark:text-gray-200 whitespace-pre-wrap leading-relaxed break-words overflow-x-auto">${linkifyPlainTextEscaped(msg.bodyPlain || '')}</div>`;
         }
 
         function formatMailBodyWithLinks(msg) {
