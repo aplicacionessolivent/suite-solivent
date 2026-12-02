@@ -2795,6 +2795,10 @@ Sol i Vent Paisajes S.L.`,
         setTimeout(() => { restoreMissingCollectionsFromIDB(); }, 250);
 
         const SUITE_PRIVACY_LOCK_SESSION_KEY = 'solivent_suite_locked_session';
+        const SUITE_PRIVACY_LOCK_GLOBAL_KEY = 'solivent_suite_locked_global';
+        const SUITE_PRIVACY_LOCK_REASON_KEY = 'solivent_suite_locked_reason';
+        const SUITE_PRIVACY_LOCK_TS_KEY = 'solivent_suite_locked_global_ts';
+        const SUITE_LAST_ACTIVITY_GLOBAL_KEY = 'solivent_suite_last_activity_ts';
         const SUITE_AUTOLOCK_MIN_KEY = 'solivent_suite_autolock_minutes';
         let suiteLastActivityTs = Date.now();
         let suiteAutoLockTimer = null;
@@ -2809,6 +2813,7 @@ Sol i Vent Paisajes S.L.`,
             const mins = Math.max(0, parseInt(minutesVal || '0', 10) || 0);
             localStorage.setItem(SUITE_AUTOLOCK_MIN_KEY, String(mins));
             suiteLastActivityTs = Date.now();
+            try { localStorage.setItem(SUITE_LAST_ACTIVITY_GLOBAL_KEY, String(suiteLastActivityTs)); } catch (e) {}
             const sel = document.getElementById('autoLockMinutesSelect');
             if (sel && String(sel.value) !== String(mins)) sel.value = String(mins);
             if (typeof showToast === 'function') {
@@ -2867,7 +2872,7 @@ Sol i Vent Paisajes S.L.`,
             }
         }
 
-        function toggleQuickPrivacyLock(lock, reasonText = '') {
+        function applyQuickPrivacyLockUI(lock, reasonText = '') {
             const overlay = document.getElementById('suitePrivacyLockOverlay');
             if (!overlay) return;
             if (lock) {
@@ -2905,7 +2910,25 @@ Sol i Vent Paisajes S.L.`,
             } else {
                 try { sessionStorage.removeItem(SUITE_PRIVACY_LOCK_SESSION_KEY); } catch (e) {}
                 suiteLastActivityTs = Date.now();
+                // Ocultar únicamente el overlay manteniendo intacta la pestaña/módulo activo (ej. ?tab=mail)
                 overlay.classList.add('hidden');
+            }
+        }
+
+        function toggleQuickPrivacyLock(lock, reasonText = '', broadcast = true) {
+            applyQuickPrivacyLockUI(lock, reasonText);
+            if (broadcast) {
+                try {
+                    if (lock) {
+                        localStorage.setItem(SUITE_PRIVACY_LOCK_REASON_KEY, reasonText || '');
+                        localStorage.setItem(SUITE_PRIVACY_LOCK_GLOBAL_KEY, '1');
+                    } else {
+                        localStorage.removeItem(SUITE_PRIVACY_LOCK_REASON_KEY);
+                        localStorage.setItem(SUITE_PRIVACY_LOCK_GLOBAL_KEY, '0');
+                        localStorage.setItem(SUITE_LAST_ACTIVITY_GLOBAL_KEY, String(Date.now()));
+                    }
+                    localStorage.setItem(SUITE_PRIVACY_LOCK_TS_KEY, String(Date.now()));
+                } catch (e) {}
             }
         }
 
@@ -2956,7 +2979,8 @@ Sol i Vent Paisajes S.L.`,
             if (typeof setCurrentPrjSession === 'function') {
                 setCurrentPrjSession(targetUser);
             }
-            toggleQuickPrivacyLock(false);
+            // Desbloquear y propagar al resto de pestañas sin llamar a goToHome()
+            toggleQuickPrivacyLock(false, '', true);
             if (typeof showToast === 'function') {
                 showToast('Pantalla desbloqueada');
             }
@@ -2967,14 +2991,57 @@ Sol i Vent Paisajes S.L.`,
             const mins = getAutoLockMinutes();
             if (sel) sel.value = String(mins);
 
+            let lastSharedActivityWrite = 0;
             const registerActivity = () => {
                 const overlay = document.getElementById('suitePrivacyLockOverlay');
                 if (overlay && !overlay.classList.contains('hidden')) return;
-                suiteLastActivityTs = Date.now();
+                const now = Date.now();
+                suiteLastActivityTs = now;
+                if (now - lastSharedActivityWrite > 3000) {
+                    lastSharedActivityWrite = now;
+                    try { localStorage.setItem(SUITE_LAST_ACTIVITY_GLOBAL_KEY, String(now)); } catch (e) {}
+                }
             };
 
             ['mousemove', 'mousedown', 'keydown', 'scroll', 'touchstart'].forEach(evtName => {
                 window.addEventListener(evtName, registerActivity, { passive: true });
+            });
+
+            // Sincronización en tiempo real entre todas las pestañas abiertas (principal, ?tab=mail, etc.)
+            window.addEventListener('storage', (e) => {
+                if (!e || !e.key) return;
+
+                if (e.key === SUITE_PRIVACY_LOCK_GLOBAL_KEY || e.key === SUITE_PRIVACY_LOCK_TS_KEY) {
+                    const globalLocked = localStorage.getItem(SUITE_PRIVACY_LOCK_GLOBAL_KEY) === '1';
+                    const reason = localStorage.getItem(SUITE_PRIVACY_LOCK_REASON_KEY) || '';
+                    const overlay = document.getElementById('suitePrivacyLockOverlay');
+                    const currentlyLocked = overlay && !overlay.classList.contains('hidden');
+
+                    if (globalLocked && !currentlyLocked) {
+                        applyQuickPrivacyLockUI(true, reason);
+                    } else if (!globalLocked && currentlyLocked) {
+                        applyQuickPrivacyLockUI(false);
+                        if (typeof showToast === 'function') {
+                            showToast('Pantalla desbloqueada desde otra pestaña');
+                        }
+                    }
+                } else if (e.key === SUITE_AUTOLOCK_MIN_KEY) {
+                    const updatedMins = getAutoLockMinutes();
+                    const selectEl = document.getElementById('autoLockMinutesSelect');
+                    if (selectEl && String(selectEl.value) !== String(updatedMins)) {
+                        selectEl.value = String(updatedMins);
+                    }
+                    suiteLastActivityTs = Date.now();
+                } else if (e.key === SUITE_LAST_ACTIVITY_GLOBAL_KEY && e.newValue) {
+                    const remoteTs = parseInt(e.newValue, 10);
+                    if (!isNaN(remoteTs) && remoteTs > suiteLastActivityTs) {
+                        suiteLastActivityTs = remoteTs;
+                    }
+                } else if (e.key === PRJ_SESSION_KEY) {
+                    if (typeof renderPrjAuthState === 'function' && typeof activeTabKey !== 'undefined' && activeTabKey === 'proyectos') {
+                        renderPrjAuthState();
+                    }
+                }
             });
 
             if (suiteAutoLockTimer) clearInterval(suiteAutoLockTimer);
@@ -2983,15 +3050,27 @@ Sol i Vent Paisajes S.L.`,
                 if (!limitMins || limitMins <= 0) return;
                 const overlay = document.getElementById('suitePrivacyLockOverlay');
                 if (overlay && !overlay.classList.contains('hidden')) return;
+
+                // Comprobar también la última actividad registrada en cualquier otra pestaña abierta
+                try {
+                    const sharedTs = parseInt(localStorage.getItem(SUITE_LAST_ACTIVITY_GLOBAL_KEY) || '0', 10);
+                    if (!isNaN(sharedTs) && sharedTs > suiteLastActivityTs) {
+                        suiteLastActivityTs = sharedTs;
+                    }
+                } catch (e) {}
+
                 if (Date.now() - suiteLastActivityTs >= limitMins * 60 * 1000) {
-                    toggleQuickPrivacyLock(true, `Bloqueada automáticamente tras ${limitMins} min sin actividad.`);
+                    toggleQuickPrivacyLock(true, `Bloqueada automáticamente tras ${limitMins} min sin actividad.`, true);
                 }
             }, 5000);
 
-            // Si la pantalla estaba bloqueada antes de pulsar F5 / recargar, mantenerla bloqueada
+            // Si la pantalla estaba bloqueada antes de recargar o en otra pestaña ya abierta, mantenerla bloqueada
             try {
-                if (sessionStorage.getItem(SUITE_PRIVACY_LOCK_SESSION_KEY) === '1') {
-                    toggleQuickPrivacyLock(true);
+                const isSessionLocked = sessionStorage.getItem(SUITE_PRIVACY_LOCK_SESSION_KEY) === '1';
+                const isGlobalLocked = localStorage.getItem(SUITE_PRIVACY_LOCK_GLOBAL_KEY) === '1';
+                if (isSessionLocked || isGlobalLocked) {
+                    const savedReason = localStorage.getItem(SUITE_PRIVACY_LOCK_REASON_KEY) || '';
+                    applyQuickPrivacyLockUI(true, savedReason);
                 }
             } catch (e) {}
         }
