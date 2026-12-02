@@ -70,20 +70,6 @@
                     <span class="hidden sm:inline">Buscar en toda la suite...</span>
                     <kbd class="hidden md:inline-block px-1.5 py-0.5 text-[10px] font-mono bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded text-gray-500">Ctrl+K</kbd>
                 </button>
-                <div class="inline-flex items-center bg-gray-100 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-xl p-0.5" title="Bloqueo de pantalla manual o automático por inactividad (usa tu clave de Proyectos)">
-                    <button type="button" onclick="toggleQuickPrivacyLock(true)" class="px-2.5 py-1.5 text-gray-600 dark:text-gray-200 hover:bg-amber-50 hover:text-amber-600 dark:hover:bg-gray-600 rounded-lg transition-colors flex items-center gap-1.5 text-xs font-bold" title="Bloquear pantalla ahora">
-                        <i class="fa-solid fa-lock"></i>
-                        <span class="hidden md:inline">Bloquear</span>
-                    </button>
-                    <select id="autoLockMinutesSelect" onchange="setAutoLockMinutes(this.value)" class="bg-transparent text-[11px] font-bold text-gray-600 dark:text-gray-300 pr-1.5 pl-1 py-1 border-l border-gray-300 dark:border-gray-600 focus:outline-none cursor-pointer" title="Tiempo de bloqueo automático por inactividad">
-                        <option value="0">Auto: Off</option>
-                        <option value="3">Auto: 3 min</option>
-                        <option value="5">Auto: 5 min</option>
-                        <option value="10">Auto: 10 min</option>
-                        <option value="15">Auto: 15 min</option>
-                        <option value="30">Auto: 30 min</option>
-                    </select>
-                </div>
                 <button id="themeToggleBtn" class="p-2.5 text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-colors" title="Cambiar tema">
                     <i class="fa-solid fa-moon text-lg dark:hidden"></i>
                     <i class="fa-solid fa-sun text-lg hidden dark:block"></i>
@@ -91,50 +77,6 @@
             </div>
         </div>
     </header>
-
-    <!-- Pantalla de Bloqueo Rápido de Privacidad (Solo clave del usuario activo, sin mostrar nombre ni desplegable) -->
-    <div id="suitePrivacyLockOverlay" class="fixed inset-0 bg-slate-900/95 backdrop-blur-md flex items-center justify-center hidden z-[120] p-4">
-        <div class="bg-white dark:bg-gray-800 rounded-3xl shadow-2xl max-w-sm w-full p-7 space-y-5 border border-gray-200 dark:border-gray-700">
-            <div class="text-center space-y-2">
-                <div class="w-16 h-16 mx-auto rounded-2xl bg-brand-50 dark:bg-brand-900/40 text-brand-600 dark:text-brand-400 flex items-center justify-center text-3xl shadow-inner">
-                    <i class="fa-solid fa-shield-halved"></i>
-                </div>
-                <h3 class="text-lg font-black text-gray-900 dark:text-white">Suite Bloqueada</h3>
-                <p id="privacyLockSubtitle" class="text-xs text-gray-500 dark:text-gray-400">Introduce tu contraseña / PIN personal para desbloquear.</p>
-            </div>
-
-            <!-- Caso A: Sesión activa en Proyectos (o usuarios registrados): sin desplegable ni nombre visible -->
-            <form id="privacyLockAuthForm" onsubmit="submitPrivacyLockUnlock(event)" class="space-y-3 text-xs">
-                <div id="privacyLockUsernameWrap" class="hidden">
-                    <label class="block font-semibold text-gray-700 dark:text-gray-300 mb-1">Usuario de Proyectos:</label>
-                    <input type="text" id="privacyLockUserNameInput" autocomplete="off" placeholder="Escribe tu nombre de usuario..." class="w-full px-3 py-2.5 border border-gray-300 dark:border-gray-600 rounded-xl bg-gray-50 dark:bg-gray-700 font-bold text-gray-900 dark:text-white focus:ring-2 focus:ring-brand-500 focus:outline-none">
-                </div>
-                <div>
-                    <label class="block font-semibold text-gray-700 dark:text-gray-300 mb-1">Contraseña / PIN:</label>
-                    <div class="relative">
-                        <input type="password" id="privacyLockPassInput" required placeholder="Introduce tu clave..." class="w-full pl-3 pr-9 py-2.5 border border-gray-300 dark:border-gray-600 rounded-xl bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white font-semibold focus:ring-2 focus:ring-brand-500 focus:outline-none">
-                        <button type="button" onclick="toggleInputPasswordVisibility('privacyLockPassInput', 'privacyLockEye')" class="absolute inset-y-0 right-0 px-3 text-gray-400 hover:text-brand-600 flex items-center" title="Mostrar / ocultar clave">
-                            <i id="privacyLockEye" class="fa-solid fa-eye"></i>
-                        </button>
-                    </div>
-                </div>
-                <div id="privacyLockErrorMsg" class="hidden text-[11px] font-bold text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-900/30 px-3 py-1.5 rounded-lg border border-red-200 dark:border-red-800"></div>
-                <button type="submit" class="w-full py-3 px-4 bg-brand-600 hover:bg-brand-700 text-white font-bold text-sm rounded-xl shadow-lg transition flex items-center justify-center gap-2">
-                    <i class="fa-solid fa-lock-open"></i> <span>Desbloquear Pantalla</span>
-                </button>
-            </form>
-
-            <!-- Caso B: Si aún no se ha creado ningún usuario en Proyectos -->
-            <div id="privacyLockNoUsersBox" class="hidden space-y-3 text-center">
-                <p class="text-[11px] text-amber-800 dark:text-amber-200 bg-amber-50 dark:bg-amber-900/30 p-2.5 rounded-xl border border-amber-200 dark:border-amber-800">
-                    Aún no hay usuarios creados en <strong>Gestión de Proyectos</strong> en este navegador. Inicia sesión o crea tu usuario allí para proteger el bloqueo con contraseña.
-                </p>
-                <button type="button" onclick="toggleQuickPrivacyLock(false)" class="w-full py-3 px-4 bg-brand-600 hover:bg-brand-700 text-white font-bold text-sm rounded-xl shadow-lg transition flex items-center justify-center gap-2">
-                    <i class="fa-solid fa-lock-open"></i> <span>Desbloquear Pantalla</span>
-                </button>
-            </div>
-        </div>
-    </div>
 
     <!-- Main Container -->
     <main class="flex-1 max-w-6xl w-full mx-auto p-4 md:p-6 flex flex-col space-y-6">

@@ -4,13 +4,8 @@
         const GMAIL_SCOPES = "https://www.googleapis.com/auth/gmail.modify https://www.googleapis.com/auth/gmail.send";
 
         function loadStoredGmailToken() {
-            // Limpiar posibles tokens antiguos persistidos en disco (localStorage)
-            try {
-                localStorage.removeItem('solivent_gmail_token');
-                localStorage.removeItem('solivent_gmail_token_exp');
-            } catch (e) {}
-            const tok = sessionStorage.getItem('solivent_gmail_token') || null;
-            const exp = parseInt(sessionStorage.getItem('solivent_gmail_token_exp') || '0', 10);
+            const tok = localStorage.getItem('solivent_gmail_token') || sessionStorage.getItem('solivent_gmail_token') || null;
+            const exp = parseInt(localStorage.getItem('solivent_gmail_token_exp') || sessionStorage.getItem('solivent_gmail_token_exp') || '0', 10);
             if (tok && exp && Date.now() < exp) {
                 return { token: tok, expiresAt: exp };
             }
@@ -30,6 +25,8 @@
             gmailAccessToken = token;
             gmailTokenExpiresAt = Date.now() + Math.max(300, (expiresInSec - 120)) * 1000;
             try {
+                localStorage.setItem('solivent_gmail_token', gmailAccessToken);
+                localStorage.setItem('solivent_gmail_token_exp', String(gmailTokenExpiresAt));
                 sessionStorage.setItem('solivent_gmail_token', gmailAccessToken);
                 sessionStorage.setItem('solivent_gmail_token_exp', String(gmailTokenExpiresAt));
                 localStorage.setItem('solivent_gmail_was_connected', '1');
@@ -717,7 +714,19 @@
                 loadMailThreads(false);
                 return;
             }
-            // No lanzar popups automáticos de Google al entrar: si la sesión expiró, el usuario inicia con un clic
+            // Si ya había iniciado sesión anteriormente en este navegador, intentar renovación silenciosa sin popup
+            if (localStorage.getItem('solivent_gmail_was_connected') === '1' && window.location.protocol !== 'file:') {
+                document.getElementById('mailThreadsList').innerHTML = '<div class="p-8 text-center text-xs text-gray-400"><i class="fa-solid fa-spinner fa-spin text-brand-600 mr-1.5"></i> Reconectando sesión de Google Workspace...</div>';
+                try {
+                    const tok = await silentRefreshGmailToken();
+                    if (tok) {
+                        updateMailConnectionUI(true, currentConnectedMailAddress);
+                        refreshHomeMailBadge();
+                        loadMailThreads(false);
+                        return;
+                    }
+                } catch (e) {}
+            }
             updateMailConnectionUI(false);
             document.getElementById('mailThreadsList').innerHTML = '<div class="p-8 text-center text-xs text-gray-400">Pulsa <strong>Iniciar Sesión con Google</strong> arriba para ver tus correos de asesor@solivent.eu en tiempo real.</div>';
         }
