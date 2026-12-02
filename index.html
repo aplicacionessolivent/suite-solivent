@@ -690,6 +690,10 @@
                     <button type="button" onclick="exportContactsJSON()" class="px-3 py-2 bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-200 text-xs font-semibold rounded-lg transition border border-gray-300 dark:border-gray-600 flex items-center gap-1.5" title="Exportar copia de seguridad JSON">
                         <i class="fa-solid fa-file-export"></i> Respaldo
                     </button>
+                    <label class="px-3 py-2 bg-emerald-50 dark:bg-emerald-900/30 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 text-xs font-semibold rounded-lg transition border border-emerald-200 dark:border-emerald-700 flex items-center gap-1.5 cursor-pointer" title="Importar contactos desde Excel (.xlsx) o CSV">
+                        <i class="fa-solid fa-file-excel text-emerald-600"></i> Importar Excel/CSV
+                        <input type="file" id="importContactsSpreadsheetInput" accept=".xlsx,.xls,.csv" onchange="importContactsFromSpreadsheet(event)" class="hidden">
+                    </label>
                     <label class="px-3 py-2 bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-200 text-xs font-semibold rounded-lg transition border border-gray-300 dark:border-gray-600 flex items-center gap-1.5 cursor-pointer" title="Importar contactos JSON">
                         <i class="fa-solid fa-file-import"></i> Restaurar
                         <input type="file" id="importContactsInput" accept=".json" onchange="importContacts(event)" class="hidden">
@@ -700,23 +704,33 @@
                 </div>
             </div>
 
-            <!-- Contador, selector de página y listado de contactos -->
+            <!-- Contador, selector de vista (Lista compacta / Tarjetas) y paginación -->
             <div class="flex flex-wrap justify-between items-center gap-2 px-1">
                 <span class="text-xs text-gray-500 dark:text-gray-400 font-semibold">
                     Total: <span id="contactsCount" class="font-bold text-brand-600 dark:text-brand-400">0</span> contacto(s)
                 </span>
-                <div class="flex items-center gap-1.5 text-xs text-gray-600 dark:text-gray-300">
-                    <label for="contactsPageSizeSelect" class="font-semibold">Mostrar:</label>
-                    <select id="contactsPageSizeSelect" onchange="changeSuiteListPageSize('contacts', this.value)" class="py-1 px-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white font-bold text-xs focus:ring-2 focus:ring-brand-500 focus:outline-none cursor-pointer">
-                        <option value="12" selected>12</option>
-                        <option value="24">24</option>
-                        <option value="48">48</option>
-                        <option value="0">Todos</option>
-                    </select>
+                <div class="flex flex-wrap items-center gap-2 text-xs text-gray-600 dark:text-gray-300">
+                    <div class="inline-flex rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 p-0.5" title="Cambiar modo de visualización">
+                        <button type="button" id="btnContactsViewList" onclick="setContactsViewMode('list')" class="px-2.5 py-1 rounded-md font-bold text-[11px] bg-brand-600 text-white transition flex items-center gap-1">
+                            <i class="fa-solid fa-list"></i> Lista Compacta
+                        </button>
+                        <button type="button" id="btnContactsViewCards" onclick="setContactsViewMode('cards')" class="px-2.5 py-1 rounded-md font-bold text-[11px] text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition flex items-center gap-1">
+                            <i class="fa-solid fa-grip"></i> Tarjetas
+                        </button>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                        <label for="contactsPageSizeSelect" class="font-semibold">Mostrar:</label>
+                        <select id="contactsPageSizeSelect" onchange="changeSuiteListPageSize('contacts', this.value)" class="py-1 px-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white font-bold text-xs focus:ring-2 focus:ring-brand-500 focus:outline-none cursor-pointer">
+                            <option value="20" selected>20</option>
+                            <option value="50">50</option>
+                            <option value="100">100</option>
+                            <option value="0">Todos</option>
+                        </select>
+                    </div>
                 </div>
             </div>
 
-            <div id="contactsContainer" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+            <div id="contactsContainer" class="bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700 shadow-sm overflow-x-auto"></div>
             <div id="contactsPaginationFooter"></div>
         </div>
 
@@ -1827,7 +1841,10 @@
                             </select>
                         </div>
                     </div>
-                    <div class="flex items-center gap-2 w-full sm:w-auto justify-end">
+                    <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-end">
+                        <button type="button" onclick="printEmptyArborParte()" class="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-lg transition shadow flex items-center gap-1.5" title="Imprimir hoja de taller en blanco con todo el catálogo de piezas">
+                            <i class="fa-solid fa-print"></i> Imprimir Parte Vacío
+                        </button>
                         <button type="button" onclick="exportAllPartesJSON()" class="px-3 py-2 bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-200 text-xs font-semibold rounded-lg transition border border-gray-300 dark:border-gray-600 flex items-center gap-1.5">
                             <i class="fa-solid fa-file-export"></i> Respaldo Partes
                         </button>
@@ -1919,6 +1936,9 @@
                     <div class="flex items-center gap-2 w-full md:w-auto justify-end flex-wrap">
                         <button type="button" onclick="exportAllPartesJSON()" class="px-3 py-2 bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-200 text-xs font-semibold rounded-lg transition border border-gray-300 dark:border-gray-600 flex items-center gap-1.5">
                             <i class="fa-solid fa-file-export"></i> Respaldo
+                        </button>
+                        <button type="button" onclick="printEmptyMaqParte()" class="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-lg transition shadow flex items-center gap-1.5" title="Imprimir parte en blanco para que lo rellenen los operarios">
+                            <i class="fa-solid fa-print"></i> Imprimir Parte Vacío
                         </button>
                         <button type="button" onclick="openMaqParteModal()" class="px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold rounded-lg transition shadow flex items-center gap-1.5">
                             <i class="fa-solid fa-plus"></i> Nuevo Parte Maquinaria
@@ -5906,11 +5926,99 @@
             }
         }
 
+        let contactsViewMode = localStorage.getItem('solivent_contacts_view') || 'list';
+
+        function setContactsViewMode(mode) {
+            contactsViewMode = mode === 'cards' ? 'cards' : 'list';
+            localStorage.setItem('solivent_contacts_view', contactsViewMode);
+            renderContacts();
+        }
+
+        function importContactsFromSpreadsheet(e) {
+            const file = e.target.files && e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(evt) {
+                try {
+                    const data = new Uint8Array(evt.target.result);
+                    const wb = XLSX.read(data, { type: 'array' });
+                    const firstSheet = wb.Sheets[wb.SheetNames[0]];
+                    const rows = XLSX.utils.sheet_to_json(firstSheet, { defval: '' });
+                    if (!rows.length) {
+                        showToast('El archivo está vacío');
+                        return;
+                    }
+                    const existing = getContacts();
+                    let added = 0;
+                    rows.forEach(r => {
+                        const norm = {};
+                        Object.keys(r).forEach(k => { norm[k.toLowerCase().trim()] = String(r[k] ?? '').trim(); });
+                        const name = norm['nombre'] || norm['name'] || norm['contacto'] || norm['cliente'] || '';
+                        const company = norm['empresa'] || norm['company'] || norm['razon social'] || norm['razón social'] || '';
+                        const phone = norm['telefono'] || norm['teléfono'] || norm['phone'] || norm['movil'] || norm['móvil'] || '';
+                        const phone2 = norm['telefono 2'] || norm['teléfono 2'] || norm['phone2'] || '';
+                        const email = norm['email'] || norm['correo'] || norm['e-mail'] || '';
+                        const category = norm['categoria'] || norm['categoría'] || norm['category'] || 'Clientes';
+                        const role = norm['cargo'] || norm['role'] || norm['puesto'] || '';
+                        const address = norm['direccion'] || norm['dirección'] || norm['address'] || '';
+                        const notes = norm['notas'] || norm['observaciones'] || norm['notes'] || '';
+                        if (!name && !company) return;
+                        const finalName = name || company;
+                        const already = existing.some(c =>
+                            c.name.toLowerCase() === finalName.toLowerCase() &&
+                            ((phone && c.phone === phone) || (email && c.email && c.email.toLowerCase() === email.toLowerCase()))
+                        );
+                        if (!already) {
+                            existing.push({
+                                id: 'cnt_' + Math.random().toString(36).substr(2, 9),
+                                name: finalName,
+                                company,
+                                category: ['Clientes', 'Proveedores', 'Transportistas', 'Subcontratas', 'Equipo / Personal', 'Otros'].includes(category) ? category : 'Clientes',
+                                role,
+                                phone: phone || '-',
+                                phone2,
+                                email,
+                                address,
+                                notes
+                            });
+                            added++;
+                        }
+                    });
+                    if (added > 0) {
+                        saveContactsData(existing);
+                        showToast(`${added} contacto(s) importado(s) correctamente`);
+                    } else {
+                        showToast('No se encontraron contactos nuevos para importar');
+                    }
+                } catch (err) {
+                    console.error(err);
+                    showToast('Error al leer el archivo Excel/CSV');
+                } finally {
+                    e.target.value = '';
+                }
+            };
+            reader.readAsArrayBuffer(file);
+        }
+
         function renderContacts() {
             const container = document.getElementById('contactsContainer');
             const search = document.getElementById('contactSearch').value.toLowerCase().trim();
             const categoryFilter = document.getElementById('contactCategoryFilter').value;
             const countLabel = document.getElementById('contactsCount');
+
+            const btnList = document.getElementById('btnContactsViewList');
+            const btnCards = document.getElementById('btnContactsViewCards');
+            if (btnList && btnCards) {
+                if (contactsViewMode === 'list') {
+                    btnList.className = 'px-2.5 py-1 rounded-md font-bold text-[11px] bg-brand-600 text-white transition flex items-center gap-1';
+                    btnCards.className = 'px-2.5 py-1 rounded-md font-bold text-[11px] text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition flex items-center gap-1';
+                    container.className = 'bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700 shadow-sm overflow-x-auto';
+                } else {
+                    btnCards.className = 'px-2.5 py-1 rounded-md font-bold text-[11px] bg-brand-600 text-white transition flex items-center gap-1';
+                    btnList.className = 'px-2.5 py-1 rounded-md font-bold text-[11px] text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition flex items-center gap-1';
+                    container.className = 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4';
+                }
+            }
 
             const contacts = getContacts();
             const filtered = contacts.filter(c => {
@@ -5932,7 +6040,7 @@
             if (filtered.length === 0) {
                 if (footerEl) footerEl.innerHTML = '';
                 container.innerHTML = `
-                    <div class="col-span-full text-center py-12 bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700">
+                    <div class="col-span-full text-center py-12 bg-white dark:bg-gray-800 rounded-2xl">
                         <i class="fa-solid fa-address-book text-gray-300 dark:text-gray-600 text-4xl mb-3"></i>
                         <p class="text-gray-500 dark:text-gray-400 text-sm font-medium">No se encontraron contactos</p>
                         <button type="button" onclick="openContactModal()" class="mt-3 px-4 py-2 bg-brand-600 text-white rounded-lg text-xs font-semibold">
@@ -5946,83 +6054,126 @@
             const pageInfo = paginateSuiteList('contacts', filtered);
             if (footerEl) footerEl.innerHTML = buildSuitePaginationFooterHtml('contacts', pageInfo, 'contactos');
 
+            if (contactsViewMode === 'list') {
+                container.innerHTML = `
+                    <table class="w-full text-left border-collapse text-xs">
+                        <thead>
+                            <tr class="border-b border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-700/40 text-[11px] uppercase text-gray-500 dark:text-gray-400">
+                                <th class="py-2.5 px-3">Nombre / Empresa</th>
+                                <th class="py-2.5 px-2">Categoría</th>
+                                <th class="py-2.5 px-2">Teléfono(s)</th>
+                                <th class="py-2.5 px-2">Correo Electrónico</th>
+                                <th class="py-2.5 px-2 hidden lg:table-cell">Dirección / Notas</th>
+                                <th class="py-2.5 px-3 text-right">Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-gray-100 dark:divide-gray-700/60">
+                            ${pageInfo.visibleItems.map(c => {
+                                const cleanWa = (c.phone || '').replace(/[^0-9]/g, '').replace(/^(\d{9})$/, '34$1');
+                                const extraInfo = [c.address, c.notes].filter(Boolean).join(' · ');
+                                return `
+                                    <tr class="hover:bg-blue-50/50 dark:hover:bg-gray-700/40 transition">
+                                        <td class="py-2 px-3">
+                                            <div class="flex items-center gap-2.5">
+                                                <div class="w-7 h-7 rounded-lg bg-brand-50 dark:bg-gray-700 text-brand-600 dark:text-brand-400 font-bold text-xs flex items-center justify-center flex-shrink-0">
+                                                    ${escapeHtml(c.name.charAt(0).toUpperCase())}
+                                                </div>
+                                                <div class="min-w-0">
+                                                    <div class="font-bold text-gray-900 dark:text-white truncate max-w-[220px]" title="${escapeHtml(c.name)}">${escapeHtml(c.name)}</div>
+                                                    ${(c.company || c.role) ? `<div class="text-[11px] text-gray-500 dark:text-gray-400 truncate max-w-[220px]" title="${escapeHtml([c.company, c.role].filter(Boolean).join(' · '))}">${escapeHtml([c.company, c.role].filter(Boolean).join(' · '))}</div>` : ''}
+                                                </div>
+                                            </div>
+                                        </td>
+                                        <td class="py-2 px-2 whitespace-nowrap">${getCategoryBadge(c.category)}</td>
+                                        <td class="py-2 px-2 whitespace-nowrap font-mono">
+                                            ${c.phone && c.phone !== '-' ? `
+                                                <div class="inline-flex items-center gap-1">
+                                                    <a href="tel:${escapeHtml(c.phone)}" class="font-semibold text-gray-800 dark:text-gray-200 hover:text-brand-600">${escapeHtml(c.phone)}</a>
+                                                    <button type="button" onclick="copyText('${escapeJs(c.phone)}', 'Teléfono copiado')" class="text-gray-400 hover:text-brand-600 p-0.5" title="Copiar teléfono"><i class="fa-regular fa-copy text-[11px]"></i></button>
+                                                </div>
+                                            ` : '<span class="text-gray-400">-</span>'}
+                                            ${c.phone2 ? `<div class="text-[10px] text-gray-400">${escapeHtml(c.phone2)}</div>` : ''}
+                                        </td>
+                                        <td class="py-2 px-2 max-w-[210px] truncate">
+                                            ${c.email ? `
+                                                <div class="inline-flex items-center gap-1 max-w-full">
+                                                    <button type="button" onclick="openSuiteMailCompose({ to: '${escapeJs(c.email)}' })" class="font-semibold text-brand-600 dark:text-brand-400 hover:underline truncate" title="Redactar correo a ${escapeHtml(c.email)}">${escapeHtml(c.email)}</button>
+                                                    <button type="button" onclick="copyText('${escapeJs(c.email)}', 'Email copiado')" class="text-gray-400 hover:text-brand-600 p-0.5 flex-shrink-0" title="Copiar email"><i class="fa-regular fa-copy text-[11px]"></i></button>
+                                                </div>
+                                            ` : '<span class="text-gray-400">-</span>'}
+                                        </td>
+                                        <td class="py-2 px-2 hidden lg:table-cell max-w-[220px] truncate text-gray-500 dark:text-gray-400" title="${escapeHtml(extraInfo)}">
+                                            ${escapeHtml(extraInfo || '-')}
+                                        </td>
+                                        <td class="py-2 px-3 text-right whitespace-nowrap">
+                                            <div class="inline-flex items-center gap-1">
+                                                ${cleanWa.length >= 9 ? `<a href="https://wa.me/${cleanWa}" target="_blank" rel="noopener noreferrer" class="p-1.5 text-emerald-600 hover:bg-emerald-50 dark:hover:bg-gray-700 rounded-lg transition" title="Abrir WhatsApp"><i class="fa-brands fa-whatsapp"></i></a>` : ''}
+                                                <button type="button" onclick="openQuickMessageModal({ cliente: '${escapeJs(c.company || c.name)}', contacto: '${escapeJs(c.name)}', email: '${escapeJs(c.email || '')}', phone: '${escapeJs(c.phone || '')}' })" class="p-1.5 text-sky-600 hover:bg-sky-50 dark:hover:bg-gray-700 rounded-lg transition" title="Enviar mensaje rápido"><i class="fa-solid fa-comment-dots"></i></button>
+                                                <button type="button" onclick="editContact('${escapeJs(c.id)}')" class="p-1.5 text-gray-500 hover:text-brand-600 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition" title="Editar"><i class="fa-solid fa-pen"></i></button>
+                                                <button type="button" onclick="deleteContact('${escapeJs(c.id)}')" class="p-1.5 text-gray-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-gray-700 rounded-lg transition" title="Eliminar"><i class="fa-solid fa-trash-can"></i></button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                `;
+                            }).join('')}
+                        </tbody>
+                    </table>
+                `;
+                return;
+            }
+
             container.innerHTML = pageInfo.visibleItems.map(c => `
-                <div class="contact-card bg-white dark:bg-gray-800 p-5 rounded-2xl border border-gray-200 dark:border-gray-700 shadow-sm hover:border-brand-300 dark:hover:border-brand-600 hover:shadow-md transition flex flex-col justify-between space-y-4">
+                <div class="contact-card bg-white dark:bg-gray-800 p-4 rounded-2xl border border-gray-200 dark:border-gray-700 shadow-sm hover:border-brand-300 dark:hover:border-brand-600 hover:shadow-md transition flex flex-col justify-between space-y-3">
                     <div>
                         <div class="flex justify-between items-start gap-2">
-                            <div class="flex items-start space-x-3 min-w-0 flex-1">
-                                <div class="w-10 h-10 bg-brand-50 dark:bg-gray-700 text-brand-600 dark:text-brand-400 rounded-xl flex items-center justify-center font-bold text-base shadow-inner flex-shrink-0">
+                            <div class="flex items-start space-x-2.5 min-w-0 flex-1">
+                                <div class="w-9 h-9 bg-brand-50 dark:bg-gray-700 text-brand-600 dark:text-brand-400 rounded-xl flex items-center justify-center font-bold text-sm shadow-inner flex-shrink-0">
                                     ${escapeHtml(c.name.charAt(0).toUpperCase())}
                                 </div>
                                 <div class="min-w-0 flex-1">
-                                    <h4 class="font-bold text-gray-900 dark:text-white text-base leading-snug truncate" title="${escapeHtml(c.name)}">${escapeHtml(c.name)}</h4>
+                                    <h4 class="font-bold text-gray-900 dark:text-white text-sm leading-snug truncate" title="${escapeHtml(c.name)}">${escapeHtml(c.name)}</h4>
                                     ${c.company ? `<p class="text-xs text-gray-500 dark:text-gray-400 font-medium truncate" title="${escapeHtml(c.company)}"><i class="fa-solid fa-building mr-1 text-gray-400"></i> ${escapeHtml(c.company)}</p>` : ''}
                                     ${c.role ? `<p class="text-[11px] text-gray-400 italic truncate">${escapeHtml(c.role)}</p>` : ''}
                                 </div>
                             </div>
-                            <div class="flex flex-col items-end gap-1.5 flex-shrink-0">
+                            <div class="flex flex-col items-end gap-1 flex-shrink-0">
                                 ${getCategoryBadge(c.category)}
                                 <div class="flex items-center space-x-1">
-                                    <button type="button" onclick="editContact('${c.id}')" class="p-1 text-gray-400 hover:text-brand-600 transition" title="Editar"><i class="fa-solid fa-pen text-xs"></i></button>
-                                    <button type="button" onclick="deleteContact('${c.id}')" class="p-1 text-gray-400 hover:text-red-500 transition" title="Eliminar"><i class="fa-solid fa-trash-can text-xs"></i></button>
+                                    <button type="button" onclick="editContact('${escapeJs(c.id)}')" class="p-1 text-gray-400 hover:text-brand-600 transition" title="Editar"><i class="fa-solid fa-pen text-xs"></i></button>
+                                    <button type="button" onclick="deleteContact('${escapeJs(c.id)}')" class="p-1 text-gray-400 hover:text-red-500 transition" title="Eliminar"><i class="fa-solid fa-trash-can text-xs"></i></button>
                                 </div>
                             </div>
                         </div>
 
-                        <div class="mt-4 space-y-2 text-xs">
-                            <div class="flex items-center justify-between bg-gray-50 dark:bg-gray-700/40 p-2 rounded-lg border border-gray-100 dark:border-gray-700">
-                                <span class="text-gray-500 dark:text-gray-400 font-medium flex items-center gap-1.5"><i class="fa-solid fa-phone text-brand-600"></i> Teléfono:</span>
+                        <div class="mt-3 space-y-1.5 text-xs">
+                            <div class="flex items-center justify-between bg-gray-50 dark:bg-gray-700/40 px-2.5 py-1.5 rounded-lg border border-gray-100 dark:border-gray-700">
+                                <span class="text-gray-500 dark:text-gray-400 font-medium"><i class="fa-solid fa-phone text-brand-600 mr-1"></i> Tel:</span>
                                 <div class="flex items-center space-x-1.5 min-w-0">
-                                    <a href="tel:${escapeHtml(c.phone)}" class="font-mono font-semibold text-gray-800 dark:text-gray-200 hover:text-brand-600 dark:hover:text-brand-400 truncate">${escapeHtml(c.phone)}</a>
-                                    <button type="button" onclick="copyText('${escapeJs(c.phone)}', 'Teléfono copiado')" class="p-1 text-gray-400 hover:text-brand-600" title="Copiar"><i class="fa-regular fa-copy"></i></button>
+                                    <a href="tel:${escapeHtml(c.phone)}" class="font-mono font-semibold text-gray-800 dark:text-gray-200 hover:text-brand-600 truncate">${escapeHtml(c.phone)}</a>
+                                    <button type="button" onclick="copyText('${escapeJs(c.phone)}', 'Teléfono copiado')" class="p-0.5 text-gray-400 hover:text-brand-600" title="Copiar"><i class="fa-regular fa-copy"></i></button>
                                 </div>
                             </div>
-
-                            ${c.phone2 ? `
-                            <div class="flex items-center justify-between bg-gray-50 dark:bg-gray-700/40 p-2 rounded-lg border border-gray-100 dark:border-gray-700">
-                                <span class="text-gray-500 dark:text-gray-400 font-medium flex items-center gap-1.5"><i class="fa-solid fa-phone text-gray-400"></i> Tel. 2:</span>
-                                <div class="flex items-center space-x-1.5 min-w-0">
-                                    <a href="tel:${escapeHtml(c.phone2)}" class="font-mono font-semibold text-gray-800 dark:text-gray-200 hover:text-brand-600 dark:hover:text-brand-400 truncate">${escapeHtml(c.phone2)}</a>
-                                    <button type="button" onclick="copyText('${escapeJs(c.phone2)}', 'Teléfono 2 copiado')" class="p-1 text-gray-400 hover:text-brand-600" title="Copiar"><i class="fa-regular fa-copy"></i></button>
-                                </div>
-                            </div>
-                            ` : ''}
-
                             ${c.email ? `
-                            <div class="flex items-center justify-between bg-gray-50 dark:bg-gray-700/40 p-2 rounded-lg border border-gray-100 dark:border-gray-700">
-                                <span class="text-gray-500 dark:text-gray-400 font-medium flex items-center gap-1.5"><i class="fa-solid fa-envelope text-brand-600"></i> Email:</span>
+                            <div class="flex items-center justify-between bg-gray-50 dark:bg-gray-700/40 px-2.5 py-1.5 rounded-lg border border-gray-100 dark:border-gray-700">
+                                <span class="text-gray-500 dark:text-gray-400 font-medium"><i class="fa-solid fa-envelope text-brand-600 mr-1"></i> Email:</span>
                                 <div class="flex items-center space-x-1.5 min-w-0">
-                                    <a href="mailto:${escapeHtml(c.email)}" class="font-semibold text-brand-600 dark:text-brand-400 hover:underline truncate max-w-[130px]" title="${escapeHtml(c.email)}">${escapeHtml(c.email)}</a>
-                                    <button type="button" onclick="copyText('${escapeJs(c.email)}', 'Email copiado')" class="p-1 text-gray-400 hover:text-brand-600" title="Copiar"><i class="fa-regular fa-copy"></i></button>
+                                    <button type="button" onclick="openSuiteMailCompose({ to: '${escapeJs(c.email)}' })" class="font-semibold text-brand-600 dark:text-brand-400 hover:underline truncate max-w-[150px]" title="${escapeHtml(c.email)}">${escapeHtml(c.email)}</button>
+                                    <button type="button" onclick="copyText('${escapeJs(c.email)}', 'Email copiado')" class="p-0.5 text-gray-400 hover:text-brand-600" title="Copiar"><i class="fa-regular fa-copy"></i></button>
                                 </div>
-                            </div>
-                            ` : ''}
-
-                            ${c.address ? `
-                            <div class="flex items-start justify-between bg-gray-50 dark:bg-gray-700/40 p-2 rounded-lg border border-gray-100 dark:border-gray-700">
-                                <span class="text-gray-500 dark:text-gray-400 font-medium flex items-center gap-1.5 flex-shrink-0"><i class="fa-solid fa-location-dot text-brand-600"></i> Dir:</span>
-                                <div class="flex items-center space-x-1 min-w-0 ml-2 justify-end">
-                                    <span class="text-gray-700 dark:text-gray-300 truncate max-w-[150px]" title="${escapeHtml(c.address)}">${escapeHtml(c.address)}</span>
-                                    <button type="button" onclick="copyText('${escapeJs(c.address)}', 'Dirección copiada')" class="p-1 text-gray-400 hover:text-brand-600" title="Copiar"><i class="fa-regular fa-copy"></i></button>
-                                </div>
-                            </div>
-                            ` : ''}
-
-                            ${c.notes ? `<p class="text-xs text-gray-500 dark:text-gray-400 italic bg-gray-50 dark:bg-gray-700/20 p-2 rounded-lg border border-gray-100 dark:border-gray-700 truncate" title="${escapeHtml(c.notes)}"><i class="fa-regular fa-comment-dots mr-1"></i> ${escapeHtml(c.notes)}</p>` : ''}
+                            </div>` : ''}
+                            ${c.address ? `<div class="text-[11px] text-gray-500 dark:text-gray-400 truncate px-1" title="${escapeHtml(c.address)}"><i class="fa-solid fa-location-dot text-brand-600 mr-1"></i>${escapeHtml(c.address)}</div>` : ''}
+                            ${c.notes ? `<div class="text-[11px] text-gray-500 dark:text-gray-400 italic truncate px-1" title="${escapeHtml(c.notes)}"><i class="fa-regular fa-comment-dots mr-1"></i>${escapeHtml(c.notes)}</div>` : ''}
                         </div>
                     </div>
 
                     <div class="pt-2 border-t border-gray-100 dark:border-gray-700 flex gap-2">
-                        <a href="tel:${escapeHtml(c.phone)}" class="flex-1 py-2 px-3 bg-brand-50 hover:bg-brand-100 dark:bg-gray-700 dark:hover:bg-gray-600 text-brand-700 dark:text-brand-300 font-semibold rounded-xl text-xs transition border border-brand-200 dark:border-gray-600 flex items-center justify-center gap-1.5">
-                            <i class="fa-solid fa-phone"></i>
-                            <span>Llamar</span>
+                        <a href="tel:${escapeHtml(c.phone)}" class="flex-1 py-1.5 px-2.5 bg-brand-50 hover:bg-brand-100 dark:bg-gray-700 text-brand-700 dark:text-brand-300 font-semibold rounded-xl text-xs transition border border-brand-200 dark:border-gray-600 flex items-center justify-center gap-1">
+                            <i class="fa-solid fa-phone"></i> <span>Llamar</span>
                         </a>
                         ${c.email ? `
-                        <button type="button" onclick="openSuiteMailCompose({ to: '${escapeJs(c.email)}' })" class="flex-1 py-2 px-3 bg-brand-600 hover:bg-brand-700 text-white font-semibold rounded-xl text-xs transition shadow flex items-center justify-center gap-1.5" title="Redactar correo desde la Suite a ${escapeHtml(c.email)}">
-                            <i class="fa-solid fa-paper-plane"></i>
-                            <span>Correo Suite</span>
-                        </button>
-                        ` : ''}
+                        <button type="button" onclick="openSuiteMailCompose({ to: '${escapeJs(c.email)}' })" class="flex-1 py-1.5 px-2.5 bg-brand-600 hover:bg-brand-700 text-white font-semibold rounded-xl text-xs transition shadow flex items-center justify-center gap-1">
+                            <i class="fa-solid fa-paper-plane"></i> <span>Correo Suite</span>
+                        </button>` : ''}
                     </div>
                 </div>
             `).join('');
@@ -10965,6 +11116,11 @@ REGLAS:
                             </div>
                         </div>
                         ${n.content ? `<p class="text-xs text-gray-600 dark:text-gray-300 mt-2 whitespace-pre-line">${escapeHtml(n.content)}</p>` : ''}
+                        ${n.projectId ? `<div class="mt-2">
+                            <button type="button" onclick="openLinkedProjectFromNote('${escapeJs(n.projectId)}')" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-700 text-[11px] font-bold transition" title="Abrir ficha de este proyecto">
+                                <i class="fa-solid fa-folder-open text-[10px]"></i> ${escapeHtml(n.projectCode || 'Ver Proyecto')}
+                            </button>
+                        </div>` : ''}
                         ${dateText ? `<div class="mt-2.5 pt-2 border-t border-gray-100 dark:border-gray-700/50 flex items-center justify-between text-[11px] text-gray-500 dark:text-gray-400 font-medium">
                             <span><i class="fa-regular fa-clock mr-1 text-brand-600"></i> ${dateText}</span>
                             ${n.alertVal > 0 ? `<span class="text-[10px] bg-brand-50 text-brand-700 px-1.5 py-0.5 rounded border border-brand-200"><i class="fa-solid fa-bell mr-1"></i>-${n.alertVal} ${n.alertUnit}</span>` : ''}
@@ -11041,6 +11197,7 @@ REGLAS:
 
         function closeNoteModal() {
             document.getElementById('noteModal').classList.add('hidden');
+            window._pendingCalendarProjectId = null;
         }
 
         function saveNote(e) {
@@ -11059,9 +11216,16 @@ REGLAS:
                 alertTimestamp = eventMs - getAntelacionMs(alertVal, alertUnit);
             }
 
+            let pendingPrjCode = '';
+            if (window._pendingCalendarProjectId && typeof getProjectsList === 'function') {
+                const linkedPrj = getProjectsList().find(p => p.id === window._pendingCalendarProjectId);
+                if (linkedPrj) pendingPrjCode = linkedPrj.code || '';
+            }
+
             let notes = getNotes();
             if (id) {
                 notes = notes.map(n => n.id === id ? {
+                    ...n,
                     id, title, content, datetime, color,
                     alertVal, alertUnit, alertTimestamp,
                     dismissed: false
@@ -11071,7 +11235,11 @@ REGLAS:
                     id: Math.random().toString(36).substr(2, 9),
                     title, content, datetime, color,
                     alertVal, alertUnit, alertTimestamp,
-                    dismissed: false
+                    dismissed: false,
+                    ...(window._pendingCalendarProjectId ? {
+                        projectId: window._pendingCalendarProjectId,
+                        projectCode: pendingPrjCode
+                    } : {})
                 });
             }
 
@@ -11082,6 +11250,38 @@ REGLAS:
             } else {
                 showToast('Anotación guardada');
             }
+        }
+
+        function openLinkedProjectFromNote(prjId) {
+            if (!prjId) return;
+            const exists = typeof getProjectsList === 'function' && getProjectsList().some(p => p.id === prjId);
+            if (!exists) {
+                showToast('El proyecto asociado ya no existe');
+                return;
+            }
+            switchTab('proyectos');
+            setTimeout(() => {
+                if (typeof openProjectDetailModal === 'function') openProjectDetailModal(prjId);
+            }, 80);
+        }
+
+        function removeNotesLinkedToProject(prj) {
+            if (!prj) return 0;
+            const notes = getNotes();
+            const remaining = notes.filter(n => {
+                const byId = n.projectId && n.projectId === prj.id;
+                const byCode = prj.code && (
+                    (n.title && n.title.includes(`[${prj.code}]`)) ||
+                    (n.projectCode && n.projectCode === prj.code)
+                );
+                return !byId && !byCode;
+            });
+            const removedCount = notes.length - remaining.length;
+            if (removedCount > 0) {
+                saveNotesData(remaining);
+                if (typeof renderHomeAlerts === 'function') renderHomeAlerts();
+            }
+            return removedCount;
         }
 
         function editNote(id) {
@@ -16534,6 +16734,216 @@ REGLAS:
             return { pdfBytes, fileName: safeName, parte };
         }
 
+        async function printEmptyArborParte() {
+            try {
+                const { PDFDocument, rgb, StandardFonts } = PDFLib;
+                const pdfDoc = await PDFDocument.create();
+                const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+                const fontRegular = await pdfDoc.embedFont(StandardFonts.Helvetica);
+
+                const pageW = 595.28;
+                const pageH = 841.89;
+                const margin = 34;
+                const techPage = pdfDoc.addPage([pageW, pageH]);
+
+                // Cabecera corporativa
+                techPage.drawRectangle({
+                    x: margin,
+                    y: pageH - 46,
+                    width: pageW - margin * 2,
+                    height: 28,
+                    color: rgb(0.14, 0.38, 0.92)
+                });
+
+                techPage.drawText('SOL I VENT PAISAJES S.L.  ·  PARTE DE REPARACIÓN ARBORSYSTEMS', {
+                    x: margin + 12,
+                    y: pageH - 36,
+                    size: 9.5,
+                    font: fontBold,
+                    color: rgb(1, 1, 1)
+                });
+
+                const arbNumLabel = 'Nº DE PARTE: ________________';
+                const arbNumWidth = fontBold.widthOfTextAtSize(arbNumLabel, 9.5);
+                techPage.drawText(arbNumLabel, {
+                    x: pageW - margin - 12 - arbNumWidth,
+                    y: pageH - 36,
+                    size: 9.5,
+                    font: fontBold,
+                    color: rgb(1, 1, 1)
+                });
+
+                let curY = pageH - 56;
+
+                // Bloque 1: Datos de identificación en blanco
+                const box1H = 74;
+                curY -= box1H;
+                techPage.drawRectangle({
+                    x: margin,
+                    y: curY,
+                    width: pageW - margin * 2,
+                    height: box1H,
+                    color: rgb(0.97, 0.98, 1.0),
+                    borderColor: rgb(0.8, 0.85, 0.92),
+                    borderWidth: 1
+                });
+
+                techPage.drawText('CLIENTE:', { x: margin + 10, y: curY + box1H - 16, size: 8, font: fontBold, color: rgb(0.4, 0.45, 0.5) });
+                techPage.drawLine({ start: { x: margin + 52, y: curY + box1H - 17 }, end: { x: margin + 305, y: curY + box1H - 17 }, thickness: 0.7, color: rgb(0.55, 0.6, 0.65) });
+
+                techPage.drawText('EQUIPO / Nº SERIE:', { x: margin + 315, y: curY + box1H - 16, size: 8, font: fontBold, color: rgb(0.4, 0.45, 0.5) });
+                techPage.drawLine({ start: { x: margin + 402, y: curY + box1H - 17 }, end: { x: pageW - margin - 10, y: curY + box1H - 17 }, thickness: 0.7, color: rgb(0.55, 0.6, 0.65) });
+
+                techPage.drawLine({
+                    start: { x: margin + 8, y: curY + box1H - 26 },
+                    end: { x: pageW - margin - 8, y: curY + box1H - 26 },
+                    thickness: 0.6,
+                    color: rgb(0.85, 0.88, 0.93)
+                });
+
+                techPage.drawText('TÉCNICO QUE REALIZA LA REPARACIÓN:', { x: margin + 10, y: curY + 26, size: 8, font: fontBold, color: rgb(0.3, 0.35, 0.4) });
+                techPage.drawLine({ start: { x: margin + 10, y: curY + 10 }, end: { x: margin + 290, y: curY + 10 }, thickness: 0.8, color: rgb(0.5, 0.55, 0.6) });
+
+                techPage.drawText('FECHA DE REPARACIÓN:', { x: margin + 315, y: curY + 26, size: 8, font: fontBold, color: rgb(0.3, 0.35, 0.4) });
+                techPage.drawText('____ / ____ / 202__', { x: margin + 315, y: curY + 11, size: 10, font: fontRegular, color: rgb(0.4, 0.45, 0.5) });
+
+                // Bloque 2: Descripción de la reparación realizada
+                curY -= 10;
+                const descBoxH = 108;
+                curY -= descBoxH;
+                techPage.drawRectangle({
+                    x: margin,
+                    y: curY,
+                    width: pageW - margin * 2,
+                    height: descBoxH,
+                    color: rgb(1, 1, 1),
+                    borderColor: rgb(0.75, 0.8, 0.88),
+                    borderWidth: 1
+                });
+                techPage.drawRectangle({
+                    x: margin,
+                    y: curY + descBoxH - 18,
+                    width: pageW - margin * 2,
+                    height: 18,
+                    color: rgb(0.93, 0.95, 0.98)
+                });
+                techPage.drawText('DESCRIPCIÓN DE LA REPARACIÓN REALIZADA / AVERÍA DETECTADA:', {
+                    x: margin + 10,
+                    y: curY + descBoxH - 13,
+                    size: 8.5,
+                    font: fontBold,
+                    color: rgb(0.15, 0.25, 0.45)
+                });
+                for (let l = 0; l < 4; l++) {
+                    const ly = curY + descBoxH - 36 - (l * 19);
+                    techPage.drawLine({
+                        start: { x: margin + 10, y: ly },
+                        end: { x: pageW - margin - 10, y: ly },
+                        thickness: 0.5,
+                        color: rgb(0.8, 0.83, 0.88)
+                    });
+                }
+
+                // Bloque 3: Listado de Piezas / Recambios ArborSystems (2 columnas)
+                curY -= 12;
+                techPage.drawRectangle({
+                    x: margin,
+                    y: curY - 18,
+                    width: pageW - margin * 2,
+                    height: 18,
+                    color: rgb(0.2, 0.25, 0.35)
+                });
+                techPage.drawText('PIEZAS / RECAMBIOS UTILIZADOS (MARCAR Y ANOTAR CANTIDAD)', {
+                    x: margin + 10,
+                    y: curY - 13,
+                    size: 8,
+                    font: fontBold,
+                    color: rgb(1, 1, 1)
+                });
+                curY -= 18;
+
+                const catalog = getArborPiecesCatalog();
+                const half = Math.ceil(catalog.length / 2);
+                const colW = (pageW - margin * 2) / 2;
+                const rowH = 22;
+
+                for (let r = 0; r < half; r++) {
+                    const rowY = curY - (r + 1) * rowH;
+                    const bg = r % 2 === 0 ? rgb(1, 1, 1) : rgb(0.97, 0.98, 0.99);
+                    drawArborPieceCell(techPage, margin, rowY, colW, rowH, catalog[r], {}, bg, fontRegular, fontBold, rgb);
+                    if (r + half < catalog.length) {
+                        drawArborPieceCell(techPage, margin + colW, rowY, colW, rowH, catalog[r + half], {}, bg, fontRegular, fontBold, rgb);
+                    } else {
+                        techPage.drawRectangle({
+                            x: margin + colW,
+                            y: rowY,
+                            width: colW,
+                            height: rowH,
+                            color: bg,
+                            borderColor: rgb(0.85, 0.88, 0.92),
+                            borderWidth: 0.5
+                        });
+                    }
+                }
+
+                curY -= half * rowH;
+
+                // Bloque 4: Observaciones
+                curY -= 12;
+                const obsH = Math.max(78, curY - margin - 38);
+                curY -= obsH;
+                techPage.drawRectangle({
+                    x: margin,
+                    y: curY,
+                    width: pageW - margin * 2,
+                    height: obsH,
+                    color: rgb(1, 1, 1),
+                    borderColor: rgb(0.75, 0.8, 0.88),
+                    borderWidth: 1
+                });
+                techPage.drawRectangle({
+                    x: margin,
+                    y: curY + obsH - 18,
+                    width: pageW - margin * 2,
+                    height: 18,
+                    color: rgb(0.93, 0.95, 0.98)
+                });
+                techPage.drawText('OBSERVACIONES:', {
+                    x: margin + 10,
+                    y: curY + obsH - 13,
+                    size: 8.5,
+                    font: fontBold,
+                    color: rgb(0.15, 0.25, 0.45)
+                });
+                const numLines = Math.min(3, Math.floor((obsH - 24) / 18));
+                for (let l = 0; l < numLines; l++) {
+                    const ly = curY + obsH - 36 - (l * 18);
+                    techPage.drawLine({
+                        start: { x: margin + 10, y: ly },
+                        end: { x: pageW - margin - 10, y: ly },
+                        thickness: 0.5,
+                        color: rgb(0.8, 0.83, 0.88)
+                    });
+                }
+
+                // Pie de firma del técnico
+                techPage.drawText('Firma del Técnico:', { x: pageW - margin - 170, y: margin + 18, size: 8, font: fontBold, color: rgb(0.35, 0.4, 0.45) });
+                techPage.drawLine({
+                    start: { x: pageW - margin - 95, y: margin + 16 },
+                    end: { x: pageW - margin, y: margin + 16 },
+                    thickness: 0.8,
+                    color: rgb(0.4, 0.45, 0.5)
+                });
+
+                const pdfBytes = await pdfDoc.save();
+                printPdfBytesDirectly(pdfBytes, 'PARTE_ARBORSYSTEMS_VACIO.pdf');
+                showToast('Abriendo impresión del parte vacío ArborSystems...');
+            } catch (err) {
+                console.error(err);
+                showToast('Error al generar el parte vacío ArborSystems');
+            }
+        }
+
         async function generateArborPartePdf(id, directPrint = false) {
             try {
                 const built = await buildArborPartePdfBytes(id);
@@ -16897,6 +17307,298 @@ REGLAS:
         }
 
         // --- Generación PDF Imprimible A4 para Maquinaria Interna ---
+        async function buildMaqPartePdfBytes(p) {
+            const { PDFDocument, rgb, StandardFonts } = PDFLib;
+            const pdfDoc = await PDFDocument.create();
+            const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+            const fontRegular = await pdfDoc.embedFont(StandardFonts.Helvetica);
+
+            const pageW = 595.28;
+            const pageH = 841.89;
+            const margin = 36;
+            const page = pdfDoc.addPage([pageW, pageH]);
+
+            // Encabezado corporativo
+            page.drawRectangle({
+                x: margin,
+                y: pageH - 48,
+                width: pageW - margin * 2,
+                height: 30,
+                color: rgb(0.14, 0.38, 0.92)
+            });
+
+            page.drawText('SOL I VENT PAISAJES S.L. · PARTE INCIDENCIA / REPARACIÓN MAQUINARIA', {
+                x: margin + 10,
+                y: pageH - 37,
+                size: 8.5,
+                font: fontBold,
+                color: rgb(1, 1, 1)
+            });
+
+            const maqNumLabel = p.numParte ? `Nº PARTE: ${p.numParte}` : 'Nº PARTE: _______________';
+            const maqNumWidth = fontBold.widthOfTextAtSize(maqNumLabel, 9);
+            page.drawText(maqNumLabel, {
+                x: pageW - margin - 10 - maqNumWidth,
+                y: pageH - 37,
+                size: 9,
+                font: fontBold,
+                color: rgb(1, 1, 1)
+            });
+
+            let curY = pageH - 60;
+
+            // Bloque 1: Máquina, Fecha de comunicación y Persona que comunica
+            const b1H = 92;
+            curY -= b1H;
+            page.drawRectangle({
+                x: margin,
+                y: curY,
+                width: pageW - margin * 2,
+                height: b1H,
+                color: rgb(0.97, 0.98, 1.0),
+                borderColor: rgb(0.8, 0.85, 0.92),
+                borderWidth: 1
+            });
+
+            page.drawText('Nº INTERNO / MÁQUINA / VEHÍCULO:', { x: margin + 12, y: curY + b1H - 18, size: 8.5, font: fontBold, color: rgb(0.3, 0.35, 0.4) });
+            if (p.maquina) {
+                page.drawText(p.maquina.substring(0, 62), { x: margin + 12, y: curY + b1H - 34, size: 11, font: fontBold, color: rgb(0.1, 0.15, 0.25) });
+            } else {
+                page.drawLine({ start: { x: margin + 12, y: curY + b1H - 36 }, end: { x: pageW - margin - 12, y: curY + b1H - 36 }, thickness: 0.8, color: rgb(0.5, 0.55, 0.6) });
+            }
+
+            page.drawLine({ start: { x: margin + 10, y: curY + 44 }, end: { x: pageW - margin - 10, y: curY + 44 }, thickness: 0.6, color: rgb(0.85, 0.88, 0.93) });
+
+            page.drawText('FECHA DE COMUNICACIÓN:', { x: margin + 12, y: curY + 28, size: 8, font: fontBold, color: rgb(0.3, 0.35, 0.4) });
+            if (p.fechaCom) {
+                const fp = p.fechaCom.split('-');
+                const fStr = fp.length === 3 ? `${fp[2]}-${fp[1]}-${fp[0]}` : p.fechaCom;
+                page.drawText(fStr, { x: margin + 12, y: curY + 12, size: 10, font: fontBold, color: rgb(0.1, 0.15, 0.25) });
+            } else {
+                page.drawText('____ / ____ / 202__', { x: margin + 12, y: curY + 12, size: 10, font: fontRegular, color: rgb(0.4, 0.45, 0.5) });
+            }
+
+            page.drawText('PERSONA QUE COMUNICA LA INCIDENCIA:', { x: margin + 210, y: curY + 28, size: 8, font: fontBold, color: rgb(0.3, 0.35, 0.4) });
+            if (p.personaCom) {
+                page.drawText(p.personaCom.substring(0, 42), { x: margin + 210, y: curY + 12, size: 10, font: fontBold, color: rgb(0.1, 0.15, 0.25) });
+            } else {
+                page.drawLine({ start: { x: margin + 210, y: curY + 11 }, end: { x: pageW - margin - 12, y: curY + 11 }, thickness: 0.8, color: rgb(0.5, 0.55, 0.6) });
+            }
+
+            // Bloque 2: Explicación de la incidencia
+            curY -= 14;
+            const b2H = 145;
+            curY -= b2H;
+            page.drawRectangle({
+                x: margin,
+                y: curY,
+                width: pageW - margin * 2,
+                height: b2H,
+                color: rgb(1, 1, 1),
+                borderColor: rgb(0.75, 0.8, 0.88),
+                borderWidth: 1
+            });
+            page.drawRectangle({
+                x: margin,
+                y: curY + b2H - 20,
+                width: pageW - margin * 2,
+                height: 20,
+                color: rgb(0.93, 0.95, 0.98)
+            });
+            page.drawText('EXPLICACIÓN DE LA INCIDENCIA / PROBLEMA SUFRIDO O CAUSADO:', {
+                x: margin + 12,
+                y: curY + b2H - 14,
+                size: 8.5,
+                font: fontBold,
+                color: rgb(0.15, 0.25, 0.45)
+            });
+
+            if (p.incidencia) {
+                const lines = wrapPdfText(p.incidencia, fontRegular, 9.5, pageW - margin * 2 - 24);
+                let iy = curY + b2H - 36;
+                lines.slice(0, 6).forEach(line => {
+                    page.drawText(line, { x: margin + 12, y: iy, size: 9.5, font: fontRegular, color: rgb(0.1, 0.1, 0.1) });
+                    iy -= 17;
+                });
+            } else {
+                for (let l = 0; l < 5; l++) {
+                    const ly = curY + b2H - 40 - (l * 21);
+                    page.drawLine({ start: { x: margin + 12, y: ly }, end: { x: pageW - margin - 12, y: ly }, thickness: 0.5, color: rgb(0.8, 0.83, 0.88) });
+                }
+            }
+
+            // Bloque 3: Lugar donde se lleva a reparar
+            curY -= 14;
+            const b3H = 54;
+            curY -= b3H;
+            page.drawRectangle({
+                x: margin,
+                y: curY,
+                width: pageW - margin * 2,
+                height: b3H,
+                color: rgb(0.98, 0.99, 1.0),
+                borderColor: rgb(0.75, 0.8, 0.88),
+                borderWidth: 1
+            });
+            page.drawText('LUGAR / TALLER DONDE SE LLEVA A REPARAR:', {
+                x: margin + 12,
+                y: curY + b3H - 16,
+                size: 8.5,
+                font: fontBold,
+                color: rgb(0.25, 0.3, 0.4)
+            });
+            if (p.lugarRep) {
+                page.drawText(p.lugarRep.substring(0, 68), { x: margin + 12, y: curY + 14, size: 10, font: fontBold, color: rgb(0.14, 0.38, 0.92) });
+            } else {
+                page.drawLine({ start: { x: margin + 12, y: curY + 13 }, end: { x: pageW - margin - 12, y: curY + 13 }, thickness: 0.8, color: rgb(0.5, 0.55, 0.6) });
+            }
+
+            // Bloque 4: Resolución (Reparada vs No Reparada + A desguace / Para piezas)
+            curY -= 16;
+            page.drawRectangle({
+                x: margin,
+                y: curY - 20,
+                width: pageW - margin * 2,
+                height: 20,
+                color: rgb(0.2, 0.25, 0.35)
+            });
+            page.drawText('RESOLUCIÓN / DIAGNÓSTICO DE REPARACIÓN', {
+                x: margin + 12,
+                y: curY - 14,
+                size: 8.5,
+                font: fontBold,
+                color: rgb(1, 1, 1)
+            });
+            curY -= 20;
+
+            // Sub-bloque A: REPARADA
+            const repH = 128;
+            curY -= repH;
+            page.drawRectangle({
+                x: margin,
+                y: curY,
+                width: pageW - margin * 2,
+                height: repH,
+                color: rgb(1, 1, 1),
+                borderColor: rgb(0.75, 0.8, 0.88),
+                borderWidth: 1
+            });
+
+            page.drawRectangle({
+                x: margin + 12,
+                y: curY + repH - 22,
+                width: 13,
+                height: 13,
+                borderColor: rgb(0.1, 0.5, 0.3),
+                borderWidth: 1.2,
+                color: rgb(1, 1, 1)
+            });
+            if (p.reparada) {
+                page.drawText('X', { x: margin + 14.5, y: curY + repH - 20, size: 10, font: fontBold, color: rgb(0.1, 0.5, 0.3) });
+            }
+            page.drawText('REPARADA  (Información del resultado de la reparación):', {
+                x: margin + 32,
+                y: curY + repH - 19,
+                size: 9,
+                font: fontBold,
+                color: rgb(0.1, 0.45, 0.28)
+            });
+
+            if (p.resultadoRep) {
+                const resLines = wrapPdfText(p.resultadoRep, fontRegular, 9.5, pageW - margin * 2 - 24);
+                let ry = curY + repH - 38;
+                resLines.slice(0, 4).forEach(line => {
+                    page.drawText(line, { x: margin + 12, y: ry, size: 9.5, font: fontRegular, color: rgb(0.1, 0.1, 0.1) });
+                    ry -= 17;
+                });
+            } else {
+                for (let l = 0; l < 4; l++) {
+                    const ly = curY + repH - 42 - (l * 21);
+                    page.drawLine({ start: { x: margin + 12, y: ly }, end: { x: pageW - margin - 12, y: ly }, thickness: 0.5, color: rgb(0.8, 0.83, 0.88) });
+                }
+            }
+
+            // Sub-bloque B: NO REPARADA
+            curY -= 12;
+            const noRepH = 135;
+            curY -= noRepH;
+            page.drawRectangle({
+                x: margin,
+                y: curY,
+                width: pageW - margin * 2,
+                height: noRepH,
+                color: rgb(1, 1, 1),
+                borderColor: rgb(0.75, 0.8, 0.88),
+                borderWidth: 1
+            });
+
+            page.drawRectangle({
+                x: margin + 12,
+                y: curY + noRepH - 22,
+                width: 13,
+                height: 13,
+                borderColor: rgb(0.75, 0.15, 0.15),
+                borderWidth: 1.2,
+                color: rgb(1, 1, 1)
+            });
+            if (p.noReparada) {
+                page.drawText('X', { x: margin + 14.5, y: curY + noRepH - 20, size: 10, font: fontBold, color: rgb(0.75, 0.15, 0.15) });
+            }
+            page.drawText('NO REPARADA  (Indicar el porqué):', {
+                x: margin + 32,
+                y: curY + noRepH - 19,
+                size: 9,
+                font: fontBold,
+                color: rgb(0.75, 0.15, 0.15)
+            });
+
+            // Checks A desguace / Para piezas
+            const desgX = pageW - margin - 210;
+            page.drawRectangle({ x: desgX, y: curY + noRepH - 22, width: 12, height: 12, borderColor: rgb(0.3, 0.35, 0.4), borderWidth: 1, color: rgb(1, 1, 1) });
+            if (p.aDesguace) page.drawText('X', { x: desgX + 2.5, y: curY + noRepH - 20, size: 9, font: fontBold, color: rgb(0.75, 0.15, 0.15) });
+            page.drawText('A desguace', { x: desgX + 17, y: curY + noRepH - 19, size: 8.5, font: fontBold, color: rgb(0.2, 0.25, 0.3) });
+
+            const piezX = pageW - margin - 105;
+            page.drawRectangle({ x: piezX, y: curY + noRepH - 22, width: 12, height: 12, borderColor: rgb(0.3, 0.35, 0.4), borderWidth: 1, color: rgb(1, 1, 1) });
+            if (p.paraPiezas) page.drawText('X', { x: piezX + 2.5, y: curY + noRepH - 20, size: 9, font: fontBold, color: rgb(0.75, 0.15, 0.15) });
+            page.drawText('Para piezas', { x: piezX + 17, y: curY + noRepH - 19, size: 8.5, font: fontBold, color: rgb(0.2, 0.25, 0.3) });
+
+            if (p.motivoNoRep) {
+                const noLines = wrapPdfText(p.motivoNoRep, fontRegular, 9.5, pageW - margin * 2 - 24);
+                let ny = curY + noRepH - 38;
+                noLines.slice(0, 4).forEach(line => {
+                    page.drawText(line, { x: margin + 12, y: ny, size: 9.5, font: fontRegular, color: rgb(0.1, 0.1, 0.1) });
+                    ny -= 17;
+                });
+            } else {
+                for (let l = 0; l < 4; l++) {
+                    const ly = curY + noRepH - 42 - (l * 21);
+                    page.drawLine({ start: { x: margin + 12, y: ly }, end: { x: pageW - margin - 12, y: ly }, thickness: 0.5, color: rgb(0.8, 0.83, 0.88) });
+                }
+            }
+
+            // Pie de firmas
+            const sigY = margin + 22;
+            page.drawText('Firma Operario / Comunicante:', { x: margin, y: sigY + 22, size: 8, font: fontBold, color: rgb(0.35, 0.4, 0.45) });
+            page.drawLine({ start: { x: margin, y: sigY }, end: { x: margin + 210, y: sigY }, thickness: 0.8, color: rgb(0.4, 0.45, 0.5) });
+
+            page.drawText('Firma Responsable / Taller:', { x: pageW - margin - 210, y: sigY + 22, size: 8, font: fontBold, color: rgb(0.35, 0.4, 0.45) });
+            page.drawLine({ start: { x: pageW - margin - 210, y: sigY }, end: { x: pageW - margin, y: sigY }, thickness: 0.8, color: rgb(0.4, 0.45, 0.5) });
+
+            return await pdfDoc.save();
+        }
+
+        async function printEmptyMaqParte() {
+            try {
+                const pdfBytes = await buildMaqPartePdfBytes({});
+                printPdfBytesDirectly(pdfBytes, 'PARTE_MAQUINARIA_VACIO.pdf');
+                showToast('Abriendo impresión del parte vacío de maquinaria...');
+            } catch (err) {
+                console.error(err);
+                showToast('Error al generar el parte vacío de maquinaria');
+            }
+        }
+
         async function generateMaqPartePdf(id, directPrint = false) {
             const p = getMaqPartes().find(item => item.id === id);
             if (!p) return;
@@ -22532,6 +23234,24 @@ Sol i Vent Paisajes S.L.`,
                 };
             });
             saveProjectsLocal(list);
+            if (/finaliz/i.test(String(newStatus || '')) && typeof getNotes === 'function') {
+                const updatedPrj = list.find(item => item.id === currentDetailProjectId);
+                const notesList = getNotes();
+                let changedNotes = false;
+                const nextNotes = notesList.map(n => {
+                    const linked = (n.projectId && n.projectId === currentDetailProjectId) ||
+                                   (updatedPrj && updatedPrj.code && n.title && n.title.includes(`[${updatedPrj.code}]`));
+                    if (linked && !n.dismissed) {
+                        changedNotes = true;
+                        return { ...n, dismissed: true };
+                    }
+                    return n;
+                });
+                if (changedNotes) {
+                    saveNotesData(nextNotes);
+                    if (typeof renderHomeAlerts === 'function') renderHomeAlerts();
+                }
+            }
             renderProjectDetailModal(currentDetailProjectId);
             renderProjectsList();
             await syncProjectsWithServer(false);
@@ -22885,10 +23605,16 @@ Sol i Vent Paisajes S.L.`,
             const remaining = getProjectsList().filter(p => p.id !== targetId);
             saveProjectsLocal(remaining);
 
+            const deletedNotesCount = typeof removeNotesLinkedToProject === 'function'
+                ? removeNotesLinkedToProject(targetPrj)
+                : 0;
+
             closeProjectDetailModal();
             renderProjectsList();
             await syncProjectsWithServer(false);
-            showToast(`Proyecto ${targetPrj.code} eliminado y archivado en _Eliminados`);
+            showToast(deletedNotesCount > 0
+                ? `Proyecto ${targetPrj.code} eliminado junto con ${deletedNotesCount} aviso(s) asociado(s)`
+                : `Proyecto ${targetPrj.code} eliminado y archivado en _Eliminados`);
         }
 
         // =========================================================================
