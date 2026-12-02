@@ -537,6 +537,9 @@
                     <span class="hidden sm:inline">Buscar en toda la suite...</span>
                     <kbd class="hidden md:inline-block px-1.5 py-0.5 text-[10px] font-mono bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded text-gray-500">Ctrl+K</kbd>
                 </button>
+                <button type="button" onclick="toggleQuickPrivacyLock(true)" class="p-2.5 text-gray-500 dark:text-gray-400 hover:bg-amber-50 hover:text-amber-600 dark:hover:bg-gray-700 rounded-lg transition-colors" title="Bloquear pantalla / Ocultar contraseñas y correos temporalmente">
+                    <i class="fa-solid fa-lock text-lg"></i>
+                </button>
                 <button id="themeToggleBtn" class="p-2.5 text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-colors" title="Cambiar tema">
                     <i class="fa-solid fa-moon text-lg dark:hidden"></i>
                     <i class="fa-solid fa-sun text-lg hidden dark:block"></i>
@@ -544,6 +547,22 @@
             </div>
         </div>
     </header>
+
+    <!-- Pantalla de Bloqueo Rápido de Privacidad (Candado) -->
+    <div id="suitePrivacyLockOverlay" class="fixed inset-0 bg-slate-900/95 backdrop-blur-md flex items-center justify-center hidden z-[120] p-4">
+        <div class="bg-white dark:bg-gray-800 rounded-3xl shadow-2xl max-w-sm w-full p-7 text-center space-y-5 border border-gray-200 dark:border-gray-700">
+            <div class="w-16 h-16 mx-auto rounded-2xl bg-brand-50 dark:bg-brand-900/40 text-brand-600 dark:text-brand-400 flex items-center justify-center text-3xl shadow-inner">
+                <i class="fa-solid fa-shield-halved"></i>
+            </div>
+            <div class="space-y-1">
+                <h3 class="text-lg font-black text-gray-900 dark:text-white">Suite Bloqueada Temporalmente</h3>
+                <p class="text-xs text-gray-500 dark:text-gray-400">Las contraseñas, correos y datos sensibles están ocultos mientras te ausentas del puesto.</p>
+            </div>
+            <button type="button" onclick="toggleQuickPrivacyLock(false)" class="w-full py-3 px-4 bg-brand-600 hover:bg-brand-700 text-white font-bold text-sm rounded-xl shadow-lg transition flex items-center justify-center gap-2">
+                <i class="fa-solid fa-lock-open"></i> <span>Desbloquear Pantalla</span>
+            </button>
+        </div>
+    </div>
 
     <!-- Main Container -->
     <main class="flex-1 max-w-6xl w-full mx-auto p-4 md:p-6 flex flex-col space-y-6">
@@ -1778,7 +1797,20 @@
                     <div id="notesPaginationFooter"></div>
                 </div>
 
-                <div class="lg:col-span-2 bg-white dark:bg-gray-800 p-4 rounded-2xl border border-gray-200 dark:border-gray-700 shadow-sm">
+                <div class="lg:col-span-2 bg-white dark:bg-gray-800 p-4 rounded-2xl border border-gray-200 dark:border-gray-700 shadow-sm space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-gray-100 dark:border-gray-700 text-xs">
+                        <span class="font-bold text-gray-600 dark:text-gray-300 flex items-center gap-1.5">
+                            <i class="fa-solid fa-filter text-brand-600"></i> Filtrar calendario:
+                        </span>
+                        <div id="calendarColorFilterBar" class="flex flex-wrap items-center gap-1.5">
+                            <button type="button" onclick="setCalendarColorFilter('ALL')" data-cal-filter="ALL" class="cal-filter-btn px-2.5 py-1 rounded-lg font-bold text-[11px] bg-brand-600 text-white transition">Todos</button>
+                            <button type="button" onclick="setCalendarColorFilter('red')" data-cal-filter="red" class="cal-filter-btn px-2.5 py-1 rounded-lg font-bold text-[11px] bg-red-50 text-red-700 border border-red-200 hover:bg-red-100 transition"><span class="inline-block w-2 h-2 rounded-full bg-red-500 mr-1"></span>Urgentes</button>
+                            <button type="button" onclick="setCalendarColorFilter('amber')" data-cal-filter="amber" class="cal-filter-btn px-2.5 py-1 rounded-lg font-bold text-[11px] bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 transition"><span class="inline-block w-2 h-2 rounded-full bg-amber-500 mr-1"></span>Pendientes</button>
+                            <button type="button" onclick="setCalendarColorFilter('blue')" data-cal-filter="blue" class="cal-filter-btn px-2.5 py-1 rounded-lg font-bold text-[11px] bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100 transition"><span class="inline-block w-2 h-2 rounded-full bg-blue-500 mr-1"></span>Generales</button>
+                            <button type="button" onclick="setCalendarColorFilter('green')" data-cal-filter="green" class="cal-filter-btn px-2.5 py-1 rounded-lg font-bold text-[11px] bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition"><span class="inline-block w-2 h-2 rounded-full bg-emerald-500 mr-1"></span>Completados</button>
+                            <button type="button" onclick="setCalendarColorFilter('maquinaria')" data-cal-filter="maquinaria" class="cal-filter-btn px-2.5 py-1 rounded-lg font-bold text-[11px] bg-purple-50 text-purple-700 border border-purple-200 hover:bg-purple-100 transition"><i class="fa-solid fa-tractor text-[10px] mr-1"></i>ITV / Maquinaria</button>
+                        </div>
+                    </div>
                     <div id="calendarContainer" class="text-sm"></div>
                 </div>
             </div>
@@ -11009,20 +11041,39 @@ REGLAS:
             calendarInstance.render();
         }
 
+        let activeCalendarColorFilter = 'ALL';
+
+        function setCalendarColorFilter(filterVal) {
+            activeCalendarColorFilter = filterVal || 'ALL';
+            document.querySelectorAll('.cal-filter-btn').forEach(btn => {
+                const f = btn.getAttribute('data-cal-filter');
+                if (f === activeCalendarColorFilter) {
+                    btn.classList.add('ring-2', 'ring-brand-500', 'shadow-xs');
+                    if (f === 'ALL') btn.className = 'cal-filter-btn px-2.5 py-1 rounded-lg font-bold text-[11px] bg-brand-600 text-white transition ring-2 ring-brand-400';
+                } else {
+                    btn.classList.remove('ring-2', 'ring-brand-500', 'ring-brand-400', 'shadow-xs');
+                    if (f === 'ALL') btn.className = 'cal-filter-btn px-2.5 py-1 rounded-lg font-bold text-[11px] bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-200 transition';
+                }
+            });
+            updateCalendarEvents();
+        }
+
         function getCalendarEvents() {
-            const noteEvents = notesList
-                .filter(n => n.datetime || n.date)
-                .map(n => ({
-                    id: n.id,
-                    title: n.title,
-                    start: n.datetime || n.date,
-                    backgroundColor: getColorHex(n.color),
-                    borderColor: getColorHex(n.color),
-                    extendedProps: { source: 'note' }
-                }));
+            const noteEvents = (activeCalendarColorFilter === 'maquinaria')
+                ? []
+                : notesList
+                    .filter(n => (n.datetime || n.date) && (activeCalendarColorFilter === 'ALL' || (n.color || 'blue') === activeCalendarColorFilter))
+                    .map(n => ({
+                        id: n.id,
+                        title: n.title,
+                        start: n.datetime || n.date,
+                        backgroundColor: getColorHex(n.color),
+                        borderColor: getColorHex(n.color),
+                        extendedProps: { source: 'note' }
+                    }));
 
             const maqEvents = [];
-            if (typeof getMaqCatalog === 'function') {
+            if ((activeCalendarColorFilter === 'ALL' || activeCalendarColorFilter === 'maquinaria') && typeof getMaqCatalog === 'function') {
                 (getMaqCatalog() || []).forEach(m => {
                     const entries = [
                         { date: m.itvDate, label: 'ITV', color: '#8b5cf6' },
@@ -11435,6 +11486,14 @@ REGLAS:
             }, 80);
         }
 
+        function getTodayPendingLabelExpeditions() {
+            if (typeof getExpeditionHistory !== 'function') return [];
+            const todayStr = new Date().toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric' });
+            return getExpeditionHistory().filter(e =>
+                e && e.date === todayStr && !e.labeled && e.transport !== 'Recogida'
+            );
+        }
+
         function renderHomeAlerts() {
             const now = Date.now();
             const notes = getNotes();
@@ -11442,6 +11501,7 @@ REGLAS:
             const maqAlerts = typeof getUpcomingMaqExpiries === 'function' ? getUpcomingMaqExpiries() : [];
             const mntAlerts = typeof mntGetContractAlerts === 'function' ? mntGetContractAlerts() : [];
             const prjAlerts = getUpcomingProjectDeadlines();
+            const pendingLabelsToday = getTodayPendingLabelExpeditions();
             
             const badge = document.getElementById('homeAlertsBadge');
             if (badge) {
@@ -11451,9 +11511,25 @@ REGLAS:
 
             const container = document.getElementById('homeAlertsList');
             if (container) {
-                if (active.length === 0 && maqAlerts.length === 0 && mntAlerts.length === 0 && prjAlerts.length === 0) {
+                if (active.length === 0 && maqAlerts.length === 0 && mntAlerts.length === 0 && prjAlerts.length === 0 && pendingLabelsToday.length === 0) {
                     container.innerHTML = '<span class="text-gray-400">Sin avisos urgentes ni vencidos en este momento.</span>';
                 } else {
+                    const expLabelHtml = pendingLabelsToday.length > 0 ? `
+                        <div class="flex flex-wrap justify-between items-center gap-2 bg-amber-50/90 dark:bg-amber-900/25 border border-amber-300 dark:border-amber-700 p-2.5 rounded-lg">
+                            <div class="flex items-center gap-2 min-w-0">
+                                <i class="fa-solid fa-tags text-amber-600 dark:text-amber-400"></i>
+                                <div class="min-w-0">
+                                    <strong class="text-gray-900 dark:text-white">${pendingLabelsToday.length} expedición(es) de hoy pendientes de etiqueta</strong>
+                                    <div class="text-[11px] font-semibold text-amber-800 dark:text-amber-300 truncate">
+                                        ${pendingLabelsToday.slice(0, 4).map(e => `Alb. ${escapeHtml(e.docNum)} (${escapeHtml(e.clientName)} · ${escapeHtml(e.transport)})`).join(' · ')}${pendingLabelsToday.length > 4 ? ' ...' : ''}
+                                    </div>
+                                </div>
+                            </div>
+                            <button type="button" onclick="bridgePendingExpeditionsToLabels()" class="px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-[11px] font-bold transition shadow-2xs flex-shrink-0">
+                                Ir a Etiquetas A4
+                            </button>
+                        </div>
+                    ` : '';
                     const notesHtml = active.map(n => `
                         <div class="flex justify-between items-center bg-gray-50 dark:bg-gray-700/50 p-2.5 rounded-lg border border-gray-200 dark:border-gray-600">
                             <div>
@@ -11503,7 +11579,7 @@ REGLAS:
                         </div>
                     `).join('');
 
-                    container.innerHTML = prjHtml + mntHtml + maqHtml + notesHtml;
+                    container.innerHTML = expLabelHtml + prjHtml + mntHtml + maqHtml + notesHtml;
                 }
             }
         }
@@ -19753,8 +19829,11 @@ ${JSON.stringify(catalog)}`;
                     const matchedNote = Array.isArray(p.timeline)
                         ? p.timeline.find(ev => [ev.text, ev.kind, ev.author, ev.milestoneLabel].some(v => v && String(v).toLowerCase().includes(q)))
                         : null;
-                    if (baseHit || matchedNote) {
-                        prjMatches.push({ p, matchedNote });
+                    const matchedDoc = Array.isArray(p.documents)
+                        ? p.documents.find(d => [d.name, d.author].some(v => v && String(v).toLowerCase().includes(q)))
+                        : null;
+                    if (baseHit || matchedNote || matchedDoc) {
+                        prjMatches.push({ p, matchedNote, matchedDoc });
                     }
                 });
 
@@ -19762,8 +19841,8 @@ ${JSON.stringify(catalog)}`;
                     const shown = prjMatches.slice(0, 6);
                     sections.push(`
                         <div class="space-y-1.5">
-                            <div class="text-[11px] font-bold uppercase text-blue-600 dark:text-blue-400 flex items-center gap-1.5"><i class="fa-solid fa-diagram-project"></i> Proyectos e Histórico (${prjMatches.length})</div>
-                            ${shown.map(({ p, matchedNote }) => `
+                            <div class="text-[11px] font-bold uppercase text-blue-600 dark:text-blue-400 flex items-center gap-1.5"><i class="fa-solid fa-diagram-project"></i> Proyectos, Histórico y Documentos (${prjMatches.length})</div>
+                            ${shown.map(({ p, matchedNote, matchedDoc }) => `
                                 <div class="flex items-center justify-between gap-2 p-2.5 bg-gray-50 dark:bg-gray-700/40 rounded-xl border border-gray-200 dark:border-gray-600">
                                     <div class="min-w-0 flex-1">
                                         <div class="font-bold text-gray-900 dark:text-white truncate">
@@ -19771,7 +19850,8 @@ ${JSON.stringify(catalog)}`;
                                             <span class="ml-1.5 px-1.5 py-0.5 rounded bg-gray-200/80 dark:bg-gray-600 text-[10px] font-semibold text-gray-700 dark:text-gray-200">${escapeHtml(p.status || '')}</span>
                                         </div>
                                         <div class="text-[11px] text-gray-500 truncate">${p.client ? escapeHtml(p.client) + ' · ' : ''}${escapeHtml(p.type || '')}</div>
-                                        ${matchedNote ? `<div class="mt-1 text-[11px] text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-800/80 px-2 py-1 rounded border border-gray-200/80 dark:border-gray-600/80 truncate"><i class="fa-solid fa-clock-rotate-left text-brand-500 mr-1"></i>${buildSearchSnippetPreview(matchedNote.text, q)}</div>` : (p.description && p.description.toLowerCase().includes(q) ? `<div class="mt-1 text-[11px] text-gray-600 dark:text-gray-300 truncate">${buildSearchSnippetPreview(p.description, q)}</div>` : '')}
+                                        ${matchedDoc ? `<div class="mt-1 text-[11px] text-amber-900 dark:text-amber-200 bg-amber-50/90 dark:bg-amber-900/30 px-2 py-1 rounded border border-amber-200 dark:border-amber-700 truncate"><i class="fa-solid fa-file-lines text-amber-600 mr-1"></i>Archivo: ${buildSearchSnippetPreview(matchedDoc.name, q)}</div>` : ''}
+                                        ${matchedNote ? `<div class="mt-1 text-[11px] text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-800/80 px-2 py-1 rounded border border-gray-200/80 dark:border-gray-600/80 truncate"><i class="fa-solid fa-clock-rotate-left text-brand-500 mr-1"></i>${buildSearchSnippetPreview(matchedNote.text, q)}</div>` : (!matchedDoc && p.description && p.description.toLowerCase().includes(q) ? `<div class="mt-1 text-[11px] text-gray-600 dark:text-gray-300 truncate">${buildSearchSnippetPreview(p.description, q)}</div>` : '')}
                                     </div>
                                     <button type="button" onclick="navigateFromGlobalSearch('proyectos', 'project_detail', '${escapeJs(p.id)}')" class="px-2.5 py-1.5 bg-brand-600 hover:bg-brand-700 text-white rounded-lg font-bold text-[10px] flex-shrink-0">Abrir Proyecto</button>
                                 </div>
@@ -23895,7 +23975,26 @@ Sol i Vent Paisajes S.L.`,
         }
 
         setTimeout(() => { restoreMissingCollectionsFromIDB(); }, 250);
-</script>
+
+        function toggleQuickPrivacyLock(lock) {
+            const overlay = document.getElementById('suitePrivacyLockOverlay');
+            if (!overlay) return;
+            if (lock) {
+                document.querySelectorAll('[id^="pass_"]').forEach(el => {
+                    if (!el.innerText.includes('•') && !el.innerText.includes('sin contraseña')) {
+                        el.innerText = '••••••••••••';
+                    }
+                });
+                document.querySelectorAll('[id^="eye_"]').forEach(eye => {
+                    eye.className = 'fa-solid fa-eye text-xs';
+                });
+                overlay.classList.remove('hidden');
+            } else {
+                overlay.classList.add('hidden');
+            }
+        }
+
+    </script>
 
     <!-- Modal Visor Visual e Impresión de Albarán y Checklist desde Historial -->
     <div id="expeditionVisualModal" class="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center hidden z-[80] p-3 sm:p-5">
