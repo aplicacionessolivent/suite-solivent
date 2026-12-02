@@ -6234,6 +6234,16 @@
             const notes = document.getElementById('contactNotes').value.trim();
 
             let contacts = getContacts();
+            const normPhone = phone.replace(/\s+/g, '');
+            const normEmail = email.toLowerCase();
+            const duplicate = contacts.find(c => c.id !== id && (
+                (normPhone && normPhone !== '-' && (c.phone || '').replace(/\s+/g, '') === normPhone) ||
+                (normEmail && (c.email || '').toLowerCase() === normEmail)
+            ));
+            if (duplicate) {
+                const okDup = confirm(`Ya existe un contacto similar en la agenda ("${duplicate.name}").\n\n¿Deseas guardar este contacto igualmente?`);
+                if (!okDup) return;
+            }
             if (id) {
                 contacts = contacts.map(c => c.id === id ? {
                     id, name, company, category, role, phone, phone2, email, address, notes
@@ -6271,17 +6281,22 @@
                 return;
             }
 
+            const safeCsvCell = (val) => {
+                let s = String(val || '');
+                if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+                return `"${s.replace(/"/g, '""')}"`;
+            };
             const headers = ['Nombre', 'Empresa', 'Categoria', 'Cargo', 'Telefono', 'Telefono2', 'Email', 'Direccion', 'Notas'];
             const rows = contacts.map(c => [
-                `"${(c.name || '').replace(/"/g, '""')}"`,
-                `"${(c.company || '').replace(/"/g, '""')}"`,
-                `"${(c.category || '').replace(/"/g, '""')}"`,
-                `"${(c.role || '').replace(/"/g, '""')}"`,
-                `"${(c.phone || '').replace(/"/g, '""')}"`,
-                `"${(c.phone2 || '').replace(/"/g, '""')}"`,
-                `"${(c.email || '').replace(/"/g, '""')}"`,
-                `"${(c.address || '').replace(/"/g, '""')}"`,
-                `"${(c.notes || '').replace(/"/g, '""')}"`
+                safeCsvCell(c.name),
+                safeCsvCell(c.company),
+                safeCsvCell(c.category),
+                safeCsvCell(c.role),
+                safeCsvCell(c.phone),
+                safeCsvCell(c.phone2),
+                safeCsvCell(c.email),
+                safeCsvCell(c.address),
+                safeCsvCell(c.notes)
             ]);
 
             const csvContent = '﻿' + [headers.join(';'), ...rows.map(r => r.join(';'))].join('\r\n');
@@ -11261,6 +11276,10 @@ REGLAS:
             }
             switchTab('proyectos');
             setTimeout(() => {
+                if (typeof getCurrentPrjSession === 'function' && !getCurrentPrjSession()) {
+                    showToast('Inicia sesión con tu usuario de Proyectos para abrir la ficha');
+                    return;
+                }
                 if (typeof openProjectDetailModal === 'function') openProjectDetailModal(prjId);
             }, 80);
         }
