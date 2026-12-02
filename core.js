@@ -1,0 +1,1372 @@
+pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.worker.min.js';
+
+        // --- MODO OSCURO ---
+        const themeToggleBtn = document.getElementById('themeToggleBtn');
+        themeToggleBtn.addEventListener('click', () => {
+            document.documentElement.classList.toggle('dark');
+        });
+
+        (function installStorageQuotaGuard() {
+            const origSetItem = Storage.prototype.setItem;
+            let quotaWarned = false;
+            Storage.prototype.setItem = function(key, value) {
+                try {
+                    return origSetItem.call(this, key, value);
+                } catch (err) {
+                    if (err && (err.name === 'QuotaExceededError' || err.code === 22 || err.code === 1014)) {
+                        if (!quotaWarned) {
+                            quotaWarned = true;
+                            alert('AVISO DE ALMACENAMIENTO LLENO: El navegador ha alcanzado el límite local (~5 MB). Descarga una Copia General de seguridad y limpia registros antiguos del historial.');
+                        }
+                    }
+                    throw err;
+                }
+            };
+        })();
+
+        function showToast(msg) {
+            const toast = document.getElementById('toastNotification');
+            document.getElementById('toastText').innerText = msg;
+            toast.classList.remove('opacity-0', 'pointer-events-none', 'translate-y-2');
+            toast.classList.add('opacity-100', 'translate-y-0');
+            setTimeout(() => {
+                toast.classList.remove('opacity-100', 'translate-y-0');
+                toast.classList.add('opacity-0', 'pointer-events-none', 'translate-y-2');
+            }, 2500);
+        }
+
+        async function printPdfBytesDirectly(pdfBytes, fallbackTitle = 'Documento_Impresion.pdf') {
+            try {
+                const rawCopy = pdfBytes instanceof Uint8Array ? pdfBytes.slice(0) : new Uint8Array(pdfBytes);
+                const loadingTask = pdfjsLib.getDocument({ data: rawCopy });
+                const pdfDoc = await loadingTask.promise;
+                const totalPages = pdfDoc.numPages || 0;
+                if (!totalPages) throw new Error('PDF sin páginas');
+
+                const pageDataUrls = [];
+                for (let p = 1; p <= totalPages; p++) {
+                    const page = await pdfDoc.getPage(p);
+                    const viewport = page.getViewport({ scale: 2.2 });
+                    const canvas = document.createElement('canvas');
+                    canvas.width = Math.round(viewport.width);
+                    canvas.height = Math.round(viewport.height);
+                    const ctx = canvas.getContext('2d', { alpha: false });
+                    ctx.fillStyle = '#ffffff';
+                    ctx.fillRect(0, 0, canvas.width, canvas.height);
+                    await page.render({ canvasContext: ctx, viewport }).promise;
+                    pageDataUrls.push({
+                        src: canvas.toDataURL('image/png'),
+                        landscape: viewport.width > viewport.height
+                    });
+                }
+
+                const prevFrame = document.getElementById('soliventDirectPdfPrintFrame');
+                if (prevFrame) {
+                    try { prevFrame.remove(); } catch (e) {}
+                }
+
+                const iframe = document.createElement('iframe');
+                iframe.id = 'soliventDirectPdfPrintFrame';
+                iframe.style.position = 'fixed';
+                iframe.style.right = '0';
+                iframe.style.bottom = '0';
+                iframe.style.width = '0';
+                iframe.style.height = '0';
+                iframe.style.border = '0';
+                document.body.appendChild(iframe);
+
+                const imgsHtml = pageDataUrls.map((pg, idx) =>
+                    `<div class="print-page" style="${idx < pageDataUrls.length - 1 ? 'page-break-after: always;' : ''}"><img src="${pg.src}" /></div>`
+                ).join('');
+
+                const doc = iframe.contentWindow.document;
+                doc.open();
+                doc.write(`<!DOCTYPE html><html><head><title>${escapeHtml(fallbackTitle)}</title><style>
+                    @page { size: auto; margin: 0; }
+                    html, body { margin: 0; padding: 0; background: #ffffff; }
+                    .print-page { width: 100%; margin: 0; padding: 0; text-align: center; }
+                    .print-page img { width: 100%; height: auto; display: block; margin: 0 auto; }
+                </style></head><body>${imgsHtml}</body></html>`);
+                doc.close();
+
+                setTimeout(() => {
+                    try {
+                        iframe.contentWindow.focus();
+                        iframe.contentWindow.print();
+                    } catch (e) {
+                        console.error(e);
+                        showToast('No se pudo abrir el cuadro de impresión. Usa Guardar como PDF.');
+                    }
+                    setTimeout(() => {
+                        try { iframe.remove(); } catch (e) {}
+                    }, 120000);
+                }, 250);
+            } catch (err) {
+                console.error('Error al preparar impresión directa:', err);
+                showToast('Error al preparar la impresión. Usa Guardar como PDF.');
+            }
+        }
+
+        // --- NAVEGACIÓN ENTRE SECCIONES Y HUB DE INICIO ---
+        const MODULE_CONFIG = [
+            { key: 'mail', label: 'Correo Corporativo', icon: 'fa-solid fa-envelope', sectionId: 'sectionMail' },
+            { key: 'contacts', label: 'Agenda de Contactos', icon: 'fa-solid fa-address-book', sectionId: 'sectionContacts' },
+            { key: 'platforms', label: 'Acceso a Plataformas', icon: 'fa-solid fa-key', sectionId: 'sectionPlatforms' },
+            { key: 'convert', label: 'Convertir a Albarán', icon: 'fa-solid fa-file-invoice', sectionId: 'sectionConvert' },
+            { key: 'merge', label: 'PDF', icon: 'fa-solid fa-file-pdf', sectionId: 'sectionMerge' },
+            { key: 'images', label: 'Optimizar Fotos', icon: 'fa-solid fa-images', sectionId: 'sectionImages' },
+            { key: 'labels', label: 'Posicionador de Etiquetas', icon: 'fa-solid fa-layer-group', sectionId: 'sectionLabels' },
+            { key: 'notes', label: 'Notas, Avisos y Calendario', icon: 'fa-solid fa-calendar-check', sectionId: 'sectionNotes' },
+            { key: 'arbor', label: 'Reparaciones de ArborSystems', icon: 'fa-solid fa-syringe', sectionId: 'sectionArbor' },
+            { key: 'maquinaria', label: 'Maquinaria y Vehículos', icon: 'fa-solid fa-tractor', sectionId: 'sectionMaquinaria' },
+            { key: 'mantenimiento', label: 'Control de Horas Mantenimiento', icon: 'fa-solid fa-tree', sectionId: 'sectionMantenimiento' },
+            { key: 'proyectos', label: 'Gestión de Proyectos', icon: 'fa-solid fa-diagram-project', sectionId: 'sectionProyectos' }
+        ];
+
+        let activeTabKey = 'home';
+
+        
+        // --- DEFINICIÓN Y REORDENACIÓN DE MÓDULOS DE INICIO (DRAG & DROP) ---
+        const HOME_MODULES_DEFAULT = [
+            { key: 'mail', label: 'Correo Corporativo', sub: 'Bandeja espejo Google Workspace', icon: 'fa-solid fa-envelope' },
+            { key: 'contacts', label: 'Agenda Contactos', sub: 'Clientes y proveedores', icon: 'fa-solid fa-address-book' },
+            { key: 'platforms', label: 'Acceso Plataformas', sub: 'Contraseñas y enlaces', icon: 'fa-solid fa-key' },
+            { key: 'convert', label: 'Convertir a Albarán', sub: 'Presupuestos a albaranes', icon: 'fa-solid fa-file-invoice' },
+            { key: 'merge', label: 'PDF', sub: 'Unir, optimizar y exportar documentos', icon: 'fa-solid fa-file-pdf' },
+            { key: 'images', label: 'Optimizar Fotos', sub: 'Redimensionar y empaquetar', icon: 'fa-solid fa-images' },
+            { key: 'labels', label: 'Etiquetas A4', sub: 'Plantillas SEUR y GLS/MRW', icon: 'fa-solid fa-layer-group' },
+            { key: 'notes', label: 'Notas y Avisos', sub: 'Calendario y alertas activas', icon: 'fa-solid fa-calendar-check' },
+            { key: 'arbor', label: 'Reparaciones ArborSystems', sub: 'Partes de taller y catálogo de piezas', icon: 'fa-solid fa-syringe' },
+            { key: 'maquinaria', label: 'Maquinaria y Vehículos', sub: 'Incidencias, inventario y vencimientos', icon: 'fa-solid fa-tractor' },
+            { key: 'mantenimiento', label: 'Control Horas Mantenimiento', sub: 'Bolsa de horas, tarifas P1-P4 y partes', icon: 'fa-solid fa-tree' },
+            { key: 'proyectos', label: 'Gestión de Proyectos', sub: 'Obras, licitaciones, histórico y docs', icon: 'fa-solid fa-diagram-project' }
+        ];
+
+        let draggedHomeKey = null;
+        let justDraggedHome = false;
+
+        function getHomeModuleCustomTexts() {
+            try {
+                const raw = localStorage.getItem('solivent_home_module_texts');
+                return raw ? JSON.parse(raw) : {};
+            } catch (e) {
+                return {};
+            }
+        }
+
+        function saveHomeModuleCustomTexts(mapObj) {
+            localStorage.setItem('solivent_home_module_texts', JSON.stringify(mapObj));
+        }
+
+        function getHomeModulesOrder() {
+            const customTexts = getHomeModuleCustomTexts();
+            const withCustom = HOME_MODULES_DEFAULT.map(m => {
+                const c = customTexts[m.key];
+                return c ? { ...m, label: c.label || m.label, sub: (c.sub !== undefined ? c.sub : m.sub), color: c.color || 'default' } : { ...m, color: 'default' };
+            });
+
+            const saved = localStorage.getItem('solivent_home_order');
+            if (!saved) return withCustom;
+            try {
+                const orderKeys = JSON.parse(saved);
+                const map = new Map(withCustom.map(m => [m.key, m]));
+                const ordered = [];
+                orderKeys.forEach(k => {
+                    if (k === 'partes') {
+                        ['arbor', 'maquinaria'].forEach(nk => {
+                            if (map.has(nk)) { ordered.push(map.get(nk)); map.delete(nk); }
+                        });
+                    } else if (map.has(k)) {
+                        ordered.push(map.get(k));
+                        map.delete(k);
+                    }
+                });
+                map.forEach(v => ordered.push(v));
+                return ordered;
+            } catch (e) {
+                return withCustom;
+            }
+        }
+
+        function saveHomeModulesOrder(modules) {
+            const keys = modules.map(m => m.key);
+            localStorage.setItem('solivent_home_order', JSON.stringify(keys));
+            renderHomeModules();
+        }
+
+        function openModuleInNewTab(tabKey) {
+            const url = new URL(window.location.href);
+            url.searchParams.set('tab', tabKey);
+            window.open(url.toString(), '_blank', 'noopener');
+        }
+
+        const HOME_CARD_COLOR_THEMES = {
+            default: {
+                label: 'Neutro (Por defecto)',
+                swatch: 'bg-white dark:bg-gray-700 border-gray-300 dark:border-gray-500',
+                card: 'bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700 hover:border-brand-500',
+                icon: 'bg-blue-50 dark:bg-gray-700 text-brand-600 dark:text-brand-400',
+                sub: 'text-gray-400 dark:text-gray-400'
+            },
+            blue: {
+                label: 'Azul suave',
+                swatch: 'bg-blue-200 dark:bg-blue-700 border-blue-400',
+                card: 'bg-blue-50/90 dark:bg-blue-950/40 border-blue-200 dark:border-blue-800 hover:border-blue-500',
+                icon: 'bg-blue-100 dark:bg-blue-900/70 text-blue-700 dark:text-blue-300',
+                sub: 'text-blue-700/75 dark:text-blue-300/80'
+            },
+            emerald: {
+                label: 'Verde esmeralda',
+                swatch: 'bg-emerald-200 dark:bg-emerald-700 border-emerald-400',
+                card: 'bg-emerald-50/90 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 hover:border-emerald-500',
+                icon: 'bg-emerald-100 dark:bg-emerald-900/70 text-emerald-700 dark:text-emerald-300',
+                sub: 'text-emerald-700/75 dark:text-emerald-300/80'
+            },
+            amber: {
+                label: 'Ámbar / Dorado',
+                swatch: 'bg-amber-200 dark:bg-amber-700 border-amber-400',
+                card: 'bg-amber-50/90 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800 hover:border-amber-500',
+                icon: 'bg-amber-100 dark:bg-amber-900/70 text-amber-700 dark:text-amber-300',
+                sub: 'text-amber-800/75 dark:text-amber-300/80'
+            },
+            purple: {
+                label: 'Morado / Lavanda',
+                swatch: 'bg-purple-200 dark:bg-purple-700 border-purple-400',
+                card: 'bg-purple-50/90 dark:bg-purple-950/40 border-purple-200 dark:border-purple-800 hover:border-purple-500',
+                icon: 'bg-purple-100 dark:bg-purple-900/70 text-purple-700 dark:text-purple-300',
+                sub: 'text-purple-700/75 dark:text-purple-300/80'
+            },
+            rose: {
+                label: 'Coral / Rosa suave',
+                swatch: 'bg-rose-200 dark:bg-rose-700 border-rose-400',
+                card: 'bg-rose-50/90 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800 hover:border-rose-500',
+                icon: 'bg-rose-100 dark:bg-rose-900/70 text-rose-700 dark:text-rose-300',
+                sub: 'text-rose-700/75 dark:text-rose-300/80'
+            },
+            cyan: {
+                label: 'Turquesa / Cian',
+                swatch: 'bg-cyan-200 dark:bg-cyan-700 border-cyan-400',
+                card: 'bg-cyan-50/90 dark:bg-cyan-950/40 border-cyan-200 dark:border-cyan-800 hover:border-cyan-500',
+                icon: 'bg-cyan-100 dark:bg-cyan-900/70 text-cyan-700 dark:text-cyan-300',
+                sub: 'text-cyan-800/75 dark:text-cyan-300/80'
+            },
+            indigo: {
+                label: 'Índigo suave',
+                swatch: 'bg-indigo-200 dark:bg-indigo-700 border-indigo-400',
+                card: 'bg-indigo-50/90 dark:bg-indigo-950/40 border-indigo-200 dark:border-indigo-800 hover:border-indigo-500',
+                icon: 'bg-indigo-100 dark:bg-indigo-900/70 text-indigo-700 dark:text-indigo-300',
+                sub: 'text-indigo-700/75 dark:text-indigo-300/80'
+            }
+        };
+
+        function getHomeCardTheme(colorKey) {
+            return HOME_CARD_COLOR_THEMES[colorKey] || HOME_CARD_COLOR_THEMES.default;
+        }
+
+        function renderHomeModules() {
+            const container = document.getElementById('homeModulesGrid');
+            if (!container) return;
+
+            const modules = getHomeModulesOrder();
+            container.innerHTML = modules.map(m => {
+                const theme = getHomeCardTheme(m.color);
+                return `
+                <div draggable="true" data-key="${m.key}" onclick="handleHomeModuleClick('${m.key}')" 
+                     class="home-module-card group relative p-5 h-full ${theme.card} border rounded-2xl shadow-sm hover:shadow-md transition cursor-grab active:cursor-grabbing flex items-center gap-3.5 select-none">
+                    ${m.key === 'notes' ? '<span id="homeAlertsBadge" class="hidden absolute top-3 right-3 px-2 py-0.5 bg-red-600 text-white font-bold text-xs rounded-full shadow">0</span>' : ''}
+                    ${m.key === 'mail' ? '<span id="homeMailUnreadBadge" class="hidden absolute top-3 right-3 px-2 py-0.5 bg-brand-600 text-white font-bold text-xs rounded-full shadow">0</span>' : ''}
+                    ${m.key === 'mantenimiento' ? (() => {
+                        const mAl = typeof mntGetContractAlerts === 'function' ? mntGetContractAlerts() : [];
+                        if (!mAl.length) return '';
+                        const isCrit = mAl.some(a => a.severity === 'critical');
+                        return `<span class="absolute top-3 right-3 px-2 py-0.5 ${isCrit ? 'bg-red-600' : 'bg-amber-500'} text-white font-bold text-[10px] rounded-full shadow" title="${escapeHtml(mAl.map(a => a.contractName + ': ' + a.text).join(' | '))}">${isCrit ? '≥95% Bolsa' : '≥80% Bolsa'}</span>`;
+                    })() : ''}
+                    ${m.key === 'proyectos' ? (() => {
+                        const pAl = typeof getUpcomingProjectDeadlines === 'function' ? getUpcomingProjectDeadlines() : [];
+                        if (!pAl.length) return '';
+                        const hasOverdue = pAl.some(a => a.severity === 'expired');
+                        return `<span class="absolute top-3 right-3 px-2 py-0.5 ${hasOverdue ? 'bg-red-600' : 'bg-indigo-600'} text-white font-bold text-[10px] rounded-full shadow" title="${pAl.length} proyecto(s) con entrega próxima o vencida">${pAl.length} entrega(s)</span>`;
+                    })() : ''}
+                    <div class="opacity-75 sm:opacity-0 sm:group-hover:opacity-100 focus-within:opacity-100 absolute bottom-2 right-2 flex items-center gap-0.5">
+                        <button type="button" onclick="event.stopPropagation(); openEditHomeModuleModal('${m.key}')" class="p-1.5 text-gray-500 dark:text-gray-300 hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-white/80 dark:hover:bg-gray-700 rounded-lg transition text-xs" title="Editar título, descripción y color de esta tarjeta">
+                            <i class="fa-solid fa-pen"></i>
+                        </button>
+                        <button type="button" onclick="event.stopPropagation(); openModuleInNewTab('${m.key}')" class="${m.key === 'mail' ? 'hidden' : ''} p-1.5 text-gray-500 dark:text-gray-300 hover:text-brand-600 dark:hover:text-brand-400 hover:bg-white/80 dark:hover:bg-gray-700 rounded-lg transition text-xs" title="Abrir este módulo en una pestaña nueva">
+                            <i class="fa-solid fa-arrow-up-right-from-square"></i>
+                        </button>
+                    </div>
+                    <i class="fa-solid fa-grip-vertical text-gray-400/70 dark:text-gray-500 hover:text-gray-600 text-sm flex-shrink-0" title="Arrastra para reordenar"></i>
+                    <div class="w-11 h-11 ${theme.icon} rounded-xl flex items-center justify-center text-xl shadow-inner flex-shrink-0">
+                        <i class="${m.icon}"></i>
+                    </div>
+                    <div class="min-w-0 flex-1 pr-4">
+                        <h3 class="font-bold text-gray-900 dark:text-white text-base leading-snug break-words flex items-center gap-1.5">
+                            <span>${escapeHtml(m.label)}</span>
+                            ${m.key === 'mail' ? '<i class="fa-solid fa-arrow-up-right-from-square text-[11px] text-brand-500 flex-shrink-0" title="Se abre en una nueva pestaña"></i>' : ''}
+                        </h3>
+                        <p class="text-xs ${theme.sub} leading-relaxed mt-0.5 break-words">${escapeHtml(m.sub)}</p>
+                    </div>
+                </div>
+            `;
+            }).join('');
+
+            initHomeModulesDragAndDrop();
+            renderHomeAlerts();
+        }
+
+        function handleHomeModuleClick(key) {
+            if (justDraggedHome) return;
+            if (key === 'mail') {
+                openModuleInNewTab('mail');
+                return;
+            }
+            switchTab(key);
+        }
+
+        function initHomeModulesDragAndDrop() {
+            const cards = document.querySelectorAll('.home-module-card');
+            cards.forEach(card => {
+                card.addEventListener('dragstart', (e) => {
+                    draggedHomeKey = card.getAttribute('data-key');
+                    card.classList.add('dragging');
+                    justDraggedHome = true;
+                    e.dataTransfer.effectAllowed = 'move';
+                });
+
+                card.addEventListener('dragend', () => {
+                    card.classList.remove('dragging');
+                    cards.forEach(c => c.classList.remove('drag-target'));
+                    draggedHomeKey = null;
+                    setTimeout(() => { justDraggedHome = false; }, 80);
+                });
+
+                card.addEventListener('dragover', (e) => {
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = 'move';
+                    if (card.getAttribute('data-key') !== draggedHomeKey) {
+                        card.classList.add('drag-target');
+                    }
+                });
+
+                card.addEventListener('dragleave', () => {
+                    card.classList.remove('drag-target');
+                });
+
+                card.addEventListener('drop', (e) => {
+                    e.preventDefault();
+                    card.classList.remove('drag-target');
+                    const targetKey = card.getAttribute('data-key');
+                    if (draggedHomeKey && targetKey && draggedHomeKey !== targetKey) {
+                        reorderHomeModules(draggedHomeKey, targetKey);
+                    }
+                });
+            });
+        }
+
+        function reorderHomeModules(fromKey, toKey) {
+            let modules = getHomeModulesOrder();
+            const fromIndex = modules.findIndex(m => m.key === fromKey);
+            const toIndex = modules.findIndex(m => m.key === toKey);
+            if (fromIndex !== -1 && toIndex !== -1) {
+                const [moved] = modules.splice(fromIndex, 1);
+                modules.splice(toIndex, 0, moved);
+                saveHomeModulesOrder(modules);
+                showToast('Orden del menú actualizado');
+            }
+        }
+
+        // --- CIFRADO AES-GCM NATIVO PARA COPIAS DE SEGURIDAD ---
+        async function deriveBackupAesKey(password, saltBytes) {
+            const enc = new TextEncoder();
+            const keyMaterial = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveKey']);
+            return await crypto.subtle.deriveKey(
+                { name: 'PBKDF2', salt: saltBytes, iterations: 150000, hash: 'SHA-256' },
+                keyMaterial,
+                { name: 'AES-GCM', length: 256 },
+                false,
+                ['encrypt', 'decrypt']
+            );
+        }
+
+        function bytesToBase64(uint8) {
+            let bin = '';
+            for (let i = 0; i < uint8.length; i++) bin += String.fromCharCode(uint8[i]);
+            return btoa(bin);
+        }
+
+        function base64ToBytes(b64) {
+            const bin = atob(b64);
+            const arr = new Uint8Array(bin.length);
+            for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+            return arr;
+        }
+
+        function generateBackupRecoveryCode() {
+            const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+            const randBytes = crypto.getRandomValues(new Uint8Array(16));
+            let groups = [];
+            for (let g = 0; g < 4; g++) {
+                let part = '';
+                for (let i = 0; i < 4; i++) {
+                    part += chars[randBytes[g * 4 + i] % chars.length];
+                }
+                groups.push(part);
+            }
+            return 'SLV-' + groups.join('-');
+        }
+
+        function normalizeRecoveryCode(code) {
+            return String(code || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+        }
+
+        async function encryptPayloadWithPassword(plainObject, password, recoveryCode = '', hint = '') {
+            // 1. Generar clave maestra aleatoria de datos (DEK) de 256 bits
+            const dekBytes = crypto.getRandomValues(new Uint8Array(32));
+            const dekKey = await crypto.subtle.importKey('raw', dekBytes, { name: 'AES-GCM' }, false, ['encrypt']);
+
+            // 2. Cifrar el contenido real de la suite con la DEK
+            const dataIv = crypto.getRandomValues(new Uint8Array(12));
+            const encodedPayload = new TextEncoder().encode(JSON.stringify(plainObject));
+            const cipherBuf = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: dataIv }, dekKey, encodedPayload);
+
+            // 3. Envolver la DEK con la contraseña del usuario
+            const salt = crypto.getRandomValues(new Uint8Array(16));
+            const keyIv = crypto.getRandomValues(new Uint8Array(12));
+            const pwdKey = await deriveBackupAesKey(password, salt);
+            const wrappedDekBuf = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: keyIv }, pwdKey, dekBytes);
+
+            const result = {
+                app: 'Solivent_Suite_Herramientas_Encrypted',
+                version: 'v37',
+                encrypted: true,
+                kdf: 'PBKDF2-SHA256-150000',
+                cipher: 'AES-256-GCM',
+                exportedAt: new Date().toISOString(),
+                hint: String(hint || '').trim(),
+                salt: bytesToBase64(salt),
+                keyIv: bytesToBase64(keyIv),
+                wrappedDek: bytesToBase64(new Uint8Array(wrappedDekBuf)),
+                iv: bytesToBase64(dataIv),
+                ciphertext: bytesToBase64(new Uint8Array(cipherBuf))
+            };
+
+            // 4. Si hay código de recuperación, envolver también la DEK con dicho código
+            const normRec = normalizeRecoveryCode(recoveryCode);
+            if (normRec.length >= 8) {
+                const recSalt = crypto.getRandomValues(new Uint8Array(16));
+                const recIv = crypto.getRandomValues(new Uint8Array(12));
+                const recKey = await deriveBackupAesKey(normRec, recSalt);
+                const recWrappedDekBuf = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: recIv }, recKey, dekBytes);
+                result.hasRecovery = true;
+                result.recSalt = bytesToBase64(recSalt);
+                result.recIv = bytesToBase64(recIv);
+                result.recWrappedDek = bytesToBase64(new Uint8Array(recWrappedDekBuf));
+            }
+
+            return result;
+        }
+
+        async function decryptPayloadWithPassword(encryptedObj, secretInput, useRecovery = false) {
+            const iv = base64ToBytes(encryptedObj.iv);
+            const ciphertext = base64ToBytes(encryptedObj.ciphertext);
+
+            // Compatibilidad con copias cifradas antiguas (v36 sin wrappedDek)
+            if (!encryptedObj.wrappedDek) {
+                if (useRecovery) throw new Error('Esta copia antigua no tiene código de recuperación.');
+                const salt = base64ToBytes(encryptedObj.salt);
+                const key = await deriveBackupAesKey(secretInput, salt);
+                const plainBuf = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ciphertext);
+                return JSON.parse(new TextDecoder().decode(plainBuf));
+            }
+
+            let dekBytes;
+            if (useRecovery) {
+                if (!encryptedObj.hasRecovery || !encryptedObj.recWrappedDek) {
+                    throw new Error('Este archivo no dispone de código de recuperación.');
+                }
+                const normRec = normalizeRecoveryCode(secretInput);
+                const recSalt = base64ToBytes(encryptedObj.recSalt);
+                const recIv = base64ToBytes(encryptedObj.recIv);
+                const recWrappedDek = base64ToBytes(encryptedObj.recWrappedDek);
+                const recKey = await deriveBackupAesKey(normRec, recSalt);
+                const rawDekBuf = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: recIv }, recKey, recWrappedDek);
+                dekBytes = new Uint8Array(rawDekBuf);
+            } else {
+                const salt = base64ToBytes(encryptedObj.salt);
+                const keyIv = base64ToBytes(encryptedObj.keyIv);
+                const wrappedDek = base64ToBytes(encryptedObj.wrappedDek);
+                const pwdKey = await deriveBackupAesKey(secretInput, salt);
+                const rawDekBuf = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: keyIv }, pwdKey, wrappedDek);
+                dekBytes = new Uint8Array(rawDekBuf);
+            }
+
+            const dekKey = await crypto.subtle.importKey('raw', dekBytes, { name: 'AES-GCM' }, false, ['decrypt']);
+            const plainBuf = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, dekKey, ciphertext);
+            return JSON.parse(new TextDecoder().decode(plainBuf));
+        }
+
+        // --- COPIA DE SEGURIDAD GENERAL, PROGRAMADA Y RESTAURACIÓN COMPLETA ---
+        function buildFullSuitePayload(includeSecrets = true) {
+            const platformsList = getPlatforms();
+            const safePlatforms = includeSecrets
+                ? platformsList
+                : platformsList.map(p => ({ ...p, pass: '' }));
+
+            return {
+                app: 'Solivent_Suite_Herramientas',
+                version: 'v37',
+                exportedAt: new Date().toISOString(),
+                includesSecrets: Boolean(includeSecrets),
+                data: {
+                    contacts: getContacts(),
+                    platforms: safePlatforms,
+                    platformGroups: getGroups(),
+                    collapsedGroups: getCollapsedGroups(),
+                    notes: getNotes(),
+                    arborPartes: getArborPartes(),
+                    maqPartes: getMaqPartes(),
+                    arborPiecesCatalog: getArborPiecesCatalog(),
+                    maqCatalog: getMaqCatalog(),
+                    mantenimientoState: mntLoadState(),
+                    proyectos: getProjectsList(),
+                    proyectosDeletedIds: getDeletedProjectIds(),
+                    proyectosSeqByYear: getProjectSeqByYear(),
+                    proyectosUsers: getPrjUsers(),
+                    proyectosDeletedUsersIds: getDeletedPrjUserIds(),
+                    proyectosCatalogs: getPrjCatalogs(),
+                    expeditionHistory: getExpeditionHistory(),
+                    quickMessages: getQuickMessageTemplates(),
+                    internalRecipients: getInternalRecipients(),
+                    internalNotifyTemplates: getInternalNotifyTemplates(),
+                    internalBatchNotifyTemplates: getInternalBatchNotifyTemplates(),
+                    homeModulesOrder: JSON.parse(localStorage.getItem('solivent_home_order') || 'null'),
+                    homeModuleTexts: getHomeModuleCustomTexts(),
+                    customAppTitle: localStorage.getItem('solivent_custom_app_title') || '',
+                    customMailTitle: localStorage.getItem('solivent_custom_mail_title') || '',
+                    geminiApiKey: includeSecrets ? (localStorage.getItem('solivent_gemini_api_key') || '') : '',
+                    gmailClientId: localStorage.getItem('solivent_gmail_client_id') || '905848196987-si2ial3ojss3is4cb67uu9d15pj8a0go.apps.googleusercontent.com'
+                }
+            };
+        }
+
+        function markFullBackupCompleted() {
+            localStorage.setItem('solivent_last_full_backup', String(Date.now()));
+            const dueBanner = document.getElementById('autoBackupDueBanner');
+            if (dueBanner) dueBanner.classList.add('hidden');
+            updateAutoBackupUI();
+        }
+
+        function downloadBackupJsonFile(payloadToSave, suffix = '', silent = false) {
+            const blob = new Blob([JSON.stringify(payloadToSave, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `BACKUP_GENERAL_SUITE_SOLIVENT${suffix}_${new Date().toISOString().slice(0, 10)}.json`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            if (suffix === '_CIFRADA') {
+                localStorage.setItem('solivent_last_encrypted_backup', String(Date.now()));
+            }
+            markFullBackupCompleted();
+            if (!silent) {
+                showToast(suffix ? 'Copia general cifrada con AES-256 descargada' : 'Copia general descargada (sin secretos en claro)');
+            }
+        }
+
+        function toggleInputPasswordVisibility(inputId, eyeIconId) {
+            const inp = document.getElementById(inputId);
+            const eye = document.getElementById(eyeIconId);
+            if (!inp) return;
+            if (inp.type === 'password') {
+                inp.type = 'text';
+                if (eye) eye.className = 'fa-solid fa-eye-slash text-brand-600';
+            } else {
+                inp.type = 'password';
+                if (eye) eye.className = 'fa-solid fa-eye';
+            }
+        }
+
+        function regenerateExportRecoveryKey() {
+            const el = document.getElementById('expBackupRecoveryKeyDisplay');
+            if (el) el.value = generateBackupRecoveryCode();
+        }
+
+        function copyCurrentRecoveryKey() {
+            const code = document.getElementById('expBackupRecoveryKeyDisplay')?.value || '';
+            if (!code) return;
+            if (typeof copyText === 'function') {
+                copyText(code, 'Código de recuperación copiado');
+            } else if (navigator.clipboard) {
+                navigator.clipboard.writeText(code);
+                showToast('Código de recuperación copiado');
+            }
+        }
+
+        function downloadRecoveryKeyTxt() {
+            const code = document.getElementById('expBackupRecoveryKeyDisplay')?.value || '';
+            const hint = (document.getElementById('expBackupHint')?.value || '').trim();
+            if (!code) return;
+            const fecha = new Date().toLocaleString('es-ES');
+            const text =
+                '============================================================\n' +
+                '  CÓDIGO DE RECUPERACIÓN - SUITE DE HERRAMIENTAS SOL I VENT\n' +
+                '============================================================\n\n' +
+                `Fecha de generación : ${fecha}\n` +
+                `Código recuperación : ${code}\n` +
+                (hint ? `Pista de contraseña : ${hint}\n` : '') +
+                '\nINSTRUCCIONES:\n' +
+                'Guarda este archivo en un lugar seguro (ej. carpeta compartida del servidor).\n' +
+                'Si olvidas la contraseña de tu copia de seguridad cifrada (.json), al importarla\n' +
+                'pulsa "¿Olvidaste la contraseña? Usar Código de Recuperación" e introduce este código.\n';
+            const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `CLAVE_RECUPERACION_SUITE_${new Date().toISOString().slice(0, 10)}.txt`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast('Archivo de recuperación .TXT descargado');
+        }
+
+        function validateExportBackupPasswords() {
+            const p1 = document.getElementById('expBackupPwd1')?.value || '';
+            const p2 = document.getElementById('expBackupPwd2')?.value || '';
+            const hintEl = document.getElementById('expBackupMatchHint');
+            if (!hintEl) return p1.trim().length > 0 && p1 === p2;
+
+            if (!p1 && !p2) {
+                hintEl.classList.add('hidden');
+                return false;
+            }
+            hintEl.classList.remove('hidden');
+            if (p1 !== p2) {
+                hintEl.className = 'text-[11px] font-bold text-red-600 dark:text-red-400 flex items-center gap-1';
+                hintEl.innerHTML = '<i class="fa-solid fa-circle-xmark"></i> Las contraseñas no coinciden todavía.';
+                return false;
+            }
+            hintEl.className = 'text-[11px] font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1';
+            hintEl.innerHTML = '<i class="fa-solid fa-circle-check"></i> Las contraseñas coinciden correctamente.';
+            return true;
+        }
+
+        function openExportBackupModal() {
+            const modal = document.getElementById('exportBackupModal');
+            if (!modal) return;
+            const p1 = document.getElementById('expBackupPwd1');
+            const p2 = document.getElementById('expBackupPwd2');
+            const hint = document.getElementById('expBackupHint');
+            const matchHint = document.getElementById('expBackupMatchHint');
+            if (p1) { p1.value = ''; p1.type = 'password'; }
+            if (p2) { p2.value = ''; p2.type = 'password'; }
+            if (hint) hint.value = '';
+            if (matchHint) matchHint.classList.add('hidden');
+            const eye1 = document.getElementById('expBackupEye1');
+            const eye2 = document.getElementById('expBackupEye2');
+            if (eye1) eye1.className = 'fa-solid fa-eye';
+            if (eye2) eye2.className = 'fa-solid fa-eye';
+            regenerateExportRecoveryKey();
+            modal.classList.remove('hidden');
+            setTimeout(() => { if (p1) p1.focus(); }, 50);
+        }
+
+        function closeExportBackupModal() {
+            const modal = document.getElementById('exportBackupModal');
+            if (modal) modal.classList.add('hidden');
+        }
+
+        async function submitEncryptedBackupExport(e) {
+            e.preventDefault();
+            const p1 = (document.getElementById('expBackupPwd1')?.value || '').trim();
+            const p2 = (document.getElementById('expBackupPwd2')?.value || '').trim();
+            const hint = (document.getElementById('expBackupHint')?.value || '').trim();
+            const recoveryCode = document.getElementById('expBackupRecoveryKeyDisplay')?.value || '';
+
+            if (!p1) {
+                showToast('Escribe una contraseña de cifrado');
+                return;
+            }
+            if (p1 !== p2) {
+                validateExportBackupPasswords();
+                showToast('Las dos contraseñas deben coincidir');
+                return;
+            }
+
+            const btn = document.getElementById('btnSubmitEncryptedBackup');
+            if (btn) btn.disabled = true;
+            try {
+                const rawPayload = buildFullSuitePayload(true);
+                const encryptedPayload = await encryptPayloadWithPassword(rawPayload, p1, recoveryCode, hint);
+                closeExportBackupModal();
+                downloadBackupJsonFile(encryptedPayload, '_CIFRADA', false);
+            } finally {
+                if (btn) btn.disabled = false;
+            }
+        }
+
+        function exportUnencryptedBackupFromModal() {
+            const confirmUnencrypted = confirm(
+                'ATENCIÓN: Vas a descargar la copia SIN CIFRAR.\n\n' +
+                'El archivo resultante NO incluirá las contraseñas de Plataformas ni la API Key de Gemini.\n\n' +
+                '¿Deseas continuar y descargar la copia sin contraseñas?'
+            );
+            if (!confirmUnencrypted) return;
+            closeExportBackupModal();
+            downloadBackupJsonFile(buildFullSuitePayload(false), '', false);
+        }
+
+        async function exportFullSuiteBackup(silent = false) {
+            if (!silent && window.crypto && window.crypto.subtle && document.getElementById('exportBackupModal')) {
+                openExportBackupModal();
+                return;
+            }
+            // En copias automáticas en segundo plano no se exportan secretos en claro
+            const payloadToSave = buildFullSuitePayload(false);
+            downloadBackupJsonFile(payloadToSave, '', silent);
+        }
+
+        // --- PROGRAMADOR DE COPIAS DE SEGURIDAD ---
+        let autoBackupDirHandle = null;
+        let autoBackupSupervisorTimer = null;
+        let autoBackupPostponedUntil = 0;
+
+        function getAutoBackupConfig() {
+            try {
+                const raw = localStorage.getItem('solivent_autobackup_cfg');
+                if (raw) return JSON.parse(raw);
+            } catch (e) {}
+            return {
+                enabled: false,
+                frequency: 'weekly',
+                time: '14:00',
+                mode: 'auto_download'
+            };
+        }
+
+        function getFrequencyIntervalMs(freq) {
+            switch (freq) {
+                case 'daily': return 24 * 60 * 60 * 1000;
+                case 'every3days': return 3 * 24 * 60 * 60 * 1000;
+                case 'monthly': return 30 * 24 * 60 * 60 * 1000;
+                case 'weekly':
+                default: return 7 * 24 * 60 * 60 * 1000;
+            }
+        }
+
+        function getFrequencyLabel(freq) {
+            switch (freq) {
+                case 'daily': return 'Diaria';
+                case 'every3days': return 'Cada 3 días';
+                case 'monthly': return 'Mensual';
+                case 'weekly':
+                default: return 'Semanal';
+            }
+        }
+
+        function computeNextBackupTimestamp(cfg, lastTs) {
+            if (!cfg.enabled) return null;
+            const interval = getFrequencyIntervalMs(cfg.frequency);
+            const [hh, mm] = (cfg.time || '14:00').split(':').map(n => parseInt(n, 10) || 0);
+
+            if (!lastTs) {
+                const now = new Date();
+                const target = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hh, mm, 0, 0);
+                return target.getTime();
+            }
+
+            const base = new Date(lastTs + interval);
+            base.setHours(hh, mm, 0, 0);
+            if (base.getTime() <= lastTs) {
+                base.setDate(base.getDate() + 1);
+            }
+            return base.getTime();
+        }
+
+        async function saveDirHandleToIDB(handle) {
+            try {
+                const db = await openPartesDB();
+                const tx = db.transaction('files', 'readwrite');
+                tx.objectStore('files').put({ key: 'autobackup_dir_handle', handle });
+            } catch (e) {}
+        }
+
+        async function loadDirHandleFromIDB() {
+            try {
+                const db = await openPartesDB();
+                return new Promise(resolve => {
+                    const tx = db.transaction('files', 'readonly');
+                    const req = tx.objectStore('files').get('autobackup_dir_handle');
+                    req.onsuccess = () => resolve(req.result ? req.result.handle : null);
+                    req.onerror = () => resolve(null);
+                });
+            } catch (e) {
+                return null;
+            }
+        }
+
+        async function pickAutoBackupDirectory() {
+            if (!window.showDirectoryPicker) {
+                alert('Tu navegador no permite fijar una carpeta directa. La copia se guardará automáticamente en tu carpeta habitual de Descargas.');
+                return;
+            }
+            try {
+                const handle = await window.showDirectoryPicker({ mode: 'readwrite' });
+                if (handle) {
+                    autoBackupDirHandle = handle;
+                    await saveDirHandleToIDB(handle);
+                    updateAutoBackupModalFolderText();
+                    showToast(`Carpeta "${handle.name}" vinculada`);
+                }
+            } catch (e) {
+                if (e.name !== 'AbortError') {
+                    console.warn(e);
+                }
+            }
+        }
+
+        function updateAutoBackupModalFolderText() {
+            const el = document.getElementById('autoBackupFolderName');
+            if (!el) return;
+            if (!window.showDirectoryPicker) {
+                el.innerText = 'Se guardará automáticamente en la carpeta de Descargas de tu navegador.';
+                return;
+            }
+            if (autoBackupDirHandle) {
+                el.innerHTML = `Carpeta vinculada: <strong>${escapeHtml(autoBackupDirHandle.name)}</strong> (guardado directo sin diálogo).`;
+            } else {
+                el.innerText = 'Sin carpeta fija (se usará la carpeta de Descargas del navegador).';
+            }
+        }
+
+        function openAutoBackupModal() {
+            const cfg = getAutoBackupConfig();
+            document.getElementById('autoBackupEnabled').checked = Boolean(cfg.enabled);
+            document.getElementById('autoBackupFrequency').value = cfg.frequency || 'weekly';
+            document.getElementById('autoBackupTime').value = cfg.time || '14:00';
+            document.getElementById('autoBackupMode').value = cfg.mode || 'auto_download';
+            updateAutoBackupModalFolderText();
+            updateAutoBackupUI();
+            document.getElementById('autoBackupModal').classList.remove('hidden');
+        }
+
+        function closeAutoBackupModal() {
+            document.getElementById('autoBackupModal').classList.add('hidden');
+        }
+
+        function saveAutoBackupSettings(e) {
+            e.preventDefault();
+            const cfg = {
+                enabled: document.getElementById('autoBackupEnabled').checked,
+                frequency: document.getElementById('autoBackupFrequency').value,
+                time: document.getElementById('autoBackupTime').value || '14:00',
+                mode: document.getElementById('autoBackupMode').value
+            };
+            localStorage.setItem('solivent_autobackup_cfg', JSON.stringify(cfg));
+            autoBackupPostponedUntil = 0;
+            closeAutoBackupModal();
+            updateAutoBackupUI();
+            startAutoBackupSupervisor();
+            refreshHomeMailBadge();
+            showToast(cfg.enabled ? `Copia automática activada (${getFrequencyLabel(cfg.frequency)})` : 'Copia automática desactivada');
+        }
+
+        function dismissAutoBackupBanner() {
+            autoBackupPostponedUntil = Date.now() + (60 * 60 * 1000); // posponer 1 hora
+            const banner = document.getElementById('autoBackupDueBanner');
+            if (banner) banner.classList.add('hidden');
+            showToast('Recordatorio pospuesto 1 hora');
+        }
+
+        async function writeBackupToLinkedFolder(jsonString, fileName) {
+            if (!autoBackupDirHandle) return false;
+            try {
+                let perm = await autoBackupDirHandle.queryPermission({ mode: 'readwrite' });
+                if (perm !== 'granted') {
+                    perm = await autoBackupDirHandle.requestPermission({ mode: 'readwrite' });
+                }
+                if (perm !== 'granted') return false;
+                const fileHandle = await autoBackupDirHandle.getFileHandle(fileName, { create: true });
+                const writable = await fileHandle.createWritable();
+                await writable.write(jsonString);
+                await writable.close();
+                return true;
+            } catch (err) {
+                console.warn('No se pudo escribir en carpeta vinculada:', err);
+                return false;
+            }
+        }
+
+        function getBackupRotationStamp() {
+            const now = new Date();
+            const yyyy = now.getFullYear();
+            const mm = String(now.getMonth() + 1).padStart(2, '0');
+            const dd = String(now.getDate()).padStart(2, '0');
+            const hh = String(now.getHours()).padStart(2, '0');
+            const mi = String(now.getMinutes()).padStart(2, '0');
+            return `${yyyy}-${mm}-${dd}_${hh}${mi}`;
+        }
+
+        async function runScheduledBackupNow() {
+            const payload = buildFullSuitePayload(false);
+            const jsonStr = JSON.stringify(payload, null, 2);
+            const fileName = `BACKUP_AUTO_SUITE_SOLIVENT_${getBackupRotationStamp()}.json`;
+
+            if (autoBackupDirHandle) {
+                const written = await writeBackupToLinkedFolder(jsonStr, fileName);
+                if (written) {
+                    markFullBackupCompleted();
+                    showToast(`Copia guardada en carpeta "${autoBackupDirHandle.name}" (${fileName})`);
+                    return;
+                }
+            }
+
+            exportFullSuiteBackup(false);
+        }
+
+        function updateAutoBackupUI() {
+            const cfg = getAutoBackupConfig();
+            const lastTs = parseInt(localStorage.getItem('solivent_last_full_backup') || '0', 10);
+            const lastStr = lastTs ? new Date(lastTs).toLocaleString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'Nunca';
+            const nextTs = computeNextBackupTimestamp(cfg, lastTs);
+            const nextStr = nextTs ? new Date(nextTs).toLocaleString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'Desactivado';
+
+            const btnLbl = document.getElementById('autoBackupBtnLabel');
+            const headerBtn = document.getElementById('autoBackupHeaderBtn');
+            if (btnLbl && headerBtn) {
+                if (cfg.enabled) {
+                    btnLbl.innerText = `Auto-Copia: ${getFrequencyLabel(cfg.frequency)}`;
+                    headerBtn.classList.add('bg-emerald-500/30', 'border-emerald-300/60');
+                } else {
+                    btnLbl.innerText = 'Auto-Copia: Off';
+                    headerBtn.classList.remove('bg-emerald-500/30', 'border-emerald-300/60');
+                }
+            }
+
+            const statusTxt = document.getElementById('autoBackupStatusText');
+            if (statusTxt) {
+                statusTxt.innerText = cfg.enabled
+                    ? `Última copia: ${lastStr} · Próxima: ${nextStr}`
+                    : `Última copia: ${lastStr}`;
+            }
+
+            const modalLast = document.getElementById('modalLastBackupText');
+            const modalNext = document.getElementById('modalNextBackupText');
+            if (modalLast) modalLast.innerText = lastStr;
+            if (modalNext) modalNext.innerText = nextStr;
+
+            // Aviso discreto si han pasado más de 15 días sin una Copia General Cifrada (que incluye contraseñas)
+            const encBadge = document.getElementById('encryptedBackupReminderBadge');
+            const encTxt = document.getElementById('encryptedBackupReminderText');
+            if (encBadge && encTxt) {
+                const lastEncTs = parseInt(localStorage.getItem('solivent_last_encrypted_backup') || '0', 10);
+                const fifteenDaysMs = 15 * 24 * 60 * 60 * 1000;
+                const hasPlatforms = typeof getPlatforms === 'function' && getPlatforms().some(p => p && p.pass && String(p.pass).trim() !== '');
+                if (hasPlatforms && (!lastEncTs || (Date.now() - lastEncTs) > fifteenDaysMs)) {
+                    const daysAgo = lastEncTs ? Math.floor((Date.now() - lastEncTs) / (24 * 60 * 60 * 1000)) : null;
+                    encTxt.innerText = daysAgo !== null ? `Copia cifrada hace ${daysAgo}d` : 'Sin copia cifrada';
+                    encBadge.classList.remove('hidden');
+                } else {
+                    encBadge.classList.add('hidden');
+                }
+            }
+        }
+
+        async function checkScheduledBackupDue() {
+            const cfg = getAutoBackupConfig();
+            updateAutoBackupUI();
+            if (!cfg.enabled) return;
+
+            const now = Date.now();
+            if (autoBackupPostponedUntil && now < autoBackupPostponedUntil) return;
+
+            const lastTs = parseInt(localStorage.getItem('solivent_last_full_backup') || '0', 10);
+            const nextTs = computeNextBackupTimestamp(cfg, lastTs);
+            if (!nextTs || now < nextTs) return;
+
+            // Ha llegado la hora de la copia programada
+            if (cfg.mode === 'notify_only') {
+                const banner = document.getElementById('autoBackupDueBanner');
+                if (banner) banner.classList.remove('hidden');
+                return;
+            }
+
+            // Modo auto_download: intentar guardar en carpeta vinculada o descargar automáticamente (sin secretos en claro)
+            const payload = buildFullSuitePayload(false);
+            const jsonStr = JSON.stringify(payload, null, 2);
+            const fileName = `BACKUP_AUTO_SUITE_SOLIVENT_${getBackupRotationStamp()}.json`;
+
+            if (autoBackupDirHandle) {
+                const written = await writeBackupToLinkedFolder(jsonStr, fileName);
+                if (written) {
+                    markFullBackupCompleted();
+                    showToast(`Copia programada guardada en "${autoBackupDirHandle.name}"`);
+                    return;
+                }
+            }
+
+            // Descarga automática por navegador + banner visible por si el navegador bloqueó popups sin interacción
+            try {
+                exportFullSuiteBackup(true);
+                showToast('Copia de seguridad programada descargada automáticamente');
+            } catch (e) {
+                const banner = document.getElementById('autoBackupDueBanner');
+                if (banner) banner.classList.remove('hidden');
+            }
+        }
+
+        async function startAutoBackupSupervisor() {
+            if (!autoBackupDirHandle) {
+                autoBackupDirHandle = await loadDirHandleFromIDB();
+            }
+            updateAutoBackupUI();
+            if (autoBackupSupervisorTimer) clearInterval(autoBackupSupervisorTimer);
+            setTimeout(checkScheduledBackupDue, 1500);
+            autoBackupSupervisorTimer = setInterval(checkScheduledBackupDue, 60 * 1000);
+        }
+
+        let pendingDecryptEncryptedObj = null;
+        let pendingDecryptResolve = null;
+        let decryptUseRecoveryMode = false;
+
+        function promptDecryptBackupModal(encryptedObj) {
+            return new Promise((resolve) => {
+                pendingDecryptEncryptedObj = encryptedObj;
+                pendingDecryptResolve = resolve;
+                decryptUseRecoveryMode = false;
+
+                const hintBox = document.getElementById('decBackupHintBox');
+                const hintText = document.getElementById('decBackupHintText');
+                if (hintBox && hintText) {
+                    if (encryptedObj.hint && String(encryptedObj.hint).trim()) {
+                        hintText.innerText = encryptedObj.hint;
+                        hintBox.classList.remove('hidden');
+                    } else {
+                        hintBox.classList.add('hidden');
+                    }
+                }
+
+                const pwdSec = document.getElementById('decBackupPwdSection');
+                const recSec = document.getElementById('decBackupRecoverySection');
+                const toggleBtn = document.getElementById('btnToggleRecoveryMode');
+                const pwdInp = document.getElementById('decBackupPwdInput');
+                const recInp = document.getElementById('decBackupRecoveryInput');
+                const errBox = document.getElementById('decBackupErrorBox');
+                const eye = document.getElementById('decBackupEye');
+
+                if (pwdSec) pwdSec.classList.remove('hidden');
+                if (recSec) recSec.classList.add('hidden');
+                if (pwdInp) { pwdInp.value = ''; pwdInp.type = 'password'; }
+                if (recInp) recInp.value = '';
+                if (errBox) errBox.classList.add('hidden');
+                if (eye) eye.className = 'fa-solid fa-eye';
+
+                if (toggleBtn) {
+                    if (encryptedObj.hasRecovery) {
+                        toggleBtn.classList.remove('hidden');
+                        toggleBtn.innerText = '¿Olvidaste la contraseña? Usar Código de Recuperación';
+                    } else {
+                        toggleBtn.classList.add('hidden');
+                    }
+                }
+
+                const modal = document.getElementById('decryptBackupModal');
+                if (modal) modal.classList.remove('hidden');
+                setTimeout(() => { if (pwdInp) pwdInp.focus(); }, 50);
+            });
+        }
+
+        function closeDecryptBackupModal(result = null) {
+            const modal = document.getElementById('decryptBackupModal');
+            if (modal) modal.classList.add('hidden');
+            const resFn = pendingDecryptResolve;
+            pendingDecryptResolve = null;
+            pendingDecryptEncryptedObj = null;
+            if (typeof resFn === 'function') resFn(result);
+        }
+
+        function toggleDecryptRecoveryMode() {
+            decryptUseRecoveryMode = !decryptUseRecoveryMode;
+            const pwdSec = document.getElementById('decBackupPwdSection');
+            const recSec = document.getElementById('decBackupRecoverySection');
+            const toggleBtn = document.getElementById('btnToggleRecoveryMode');
+            const errBox = document.getElementById('decBackupErrorBox');
+            if (errBox) errBox.classList.add('hidden');
+
+            if (decryptUseRecoveryMode) {
+                if (pwdSec) pwdSec.classList.add('hidden');
+                if (recSec) recSec.classList.remove('hidden');
+                if (toggleBtn) toggleBtn.innerText = 'Volver a introducir contraseña habitual';
+                setTimeout(() => document.getElementById('decBackupRecoveryInput')?.focus(), 40);
+            } else {
+                if (pwdSec) pwdSec.classList.remove('hidden');
+                if (recSec) recSec.classList.add('hidden');
+                if (toggleBtn) toggleBtn.innerText = '¿Olvidaste la contraseña? Usar Código de Recuperación';
+                setTimeout(() => document.getElementById('decBackupPwdInput')?.focus(), 40);
+            }
+        }
+
+        function loadRecoveryKeyFromTxtFile(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (evt) => {
+                const txt = String(evt.target.result || '');
+                const match = txt.match(/SLV-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}/i);
+                const recInp = document.getElementById('decBackupRecoveryInput');
+                if (match && recInp) {
+                    recInp.value = match[0].toUpperCase();
+                    showToast('Código de recuperación cargado desde el archivo');
+                } else {
+                    showToast('No se encontró un código SLV-... válido en el archivo');
+                }
+            };
+            reader.readAsText(file);
+            e.target.value = '';
+        }
+
+        async function submitDecryptBackupModal(e) {
+            e.preventDefault();
+            if (!pendingDecryptEncryptedObj) return;
+            const errBox = document.getElementById('decBackupErrorBox');
+            const secret = decryptUseRecoveryMode
+                ? (document.getElementById('decBackupRecoveryInput')?.value || '').trim()
+                : (document.getElementById('decBackupPwdInput')?.value || '').trim();
+
+            if (!secret) {
+                if (errBox) {
+                    errBox.innerText = decryptUseRecoveryMode
+                        ? 'Introduce el código de recuperación.'
+                        : 'Introduce la contraseña de la copia.';
+                    errBox.classList.remove('hidden');
+                }
+                return;
+            }
+
+            try {
+                const decrypted = await decryptPayloadWithPassword(pendingDecryptEncryptedObj, secret, decryptUseRecoveryMode);
+                closeDecryptBackupModal(decrypted);
+            } catch (err) {
+                if (errBox) {
+                    errBox.innerText = decryptUseRecoveryMode
+                        ? 'Código de recuperación incorrecto o archivo dañado.'
+                        : 'Contraseña incorrecta. Comprueba mayúsculas/minúsculas o usa el código de recuperación.';
+                    errBox.classList.remove('hidden');
+                }
+            }
+        }
+
+        function importFullSuiteBackup(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = async (evt) => {
+                try {
+                    let parsed = JSON.parse(evt.target.result);
+
+                    // Si el respaldo está cifrado con AES-256-GCM, abrir modal de descifrado (Contraseña o Código de Recuperación)
+                    if (parsed && parsed.app === 'Solivent_Suite_Herramientas_Encrypted' && parsed.encrypted) {
+                        const decryptedObj = await promptDecryptBackupModal(parsed);
+                        if (!decryptedObj) return;
+                        parsed = decryptedObj;
+                    }
+
+                    // Caso 1: Copia de Seguridad General completa
+                    if (parsed && parsed.app === 'Solivent_Suite_Herramientas' && parsed.data && typeof parsed.data === 'object') {
+                        const d = parsed.data;
+                        const fechaStr = parsed.exportedAt ? new Date(parsed.exportedAt).toLocaleString('es-ES') : 'desconocida';
+                        const resumen = [
+                            `• Contactos: ${Array.isArray(d.contacts) ? d.contacts.length : 0}`,
+                            `• Plataformas: ${Array.isArray(d.platforms) ? d.platforms.length : 0}`,
+                            `• Notas y recordatorios: ${Array.isArray(d.notes) ? d.notes.length : 0}`,
+                            `• Partes ArborSystems: ${Array.isArray(d.arborPartes) ? d.arborPartes.length : 0}`,
+                            `• Partes Maquinaria: ${Array.isArray(d.maqPartes) ? d.maqPartes.length : 0}`,
+                            `• Piezas ArborSystems: ${Array.isArray(d.arborPiecesCatalog) ? d.arborPiecesCatalog.length : 0}`,
+                            `• Máquinas registradas: ${Array.isArray(d.maqCatalog) ? d.maqCatalog.length : 0}`,
+                            `• Contratos Mantenimiento: ${(d.mantenimientoState && Array.isArray(d.mantenimientoState.clients)) ? d.mantenimientoState.clients.length : 0}`
+                        ].join('\n');
+
+                        if (!confirm(`Se ha detectado una Copia de Seguridad General (${fechaStr}):\n\n${resumen}\n\n¿Deseas restaurar todos estos datos ahora?`)) {
+                            return;
+                        }
+
+                        if (Array.isArray(d.contacts)) localStorage.setItem('solivent_contacts', JSON.stringify(d.contacts));
+                        if (Array.isArray(d.platforms)) {
+                            const mergedPlatforms = mergePlatformsPreservingPasswords(d.platforms);
+                            localStorage.setItem('solivent_platforms', JSON.stringify(mergedPlatforms));
+                            if (typeof mirrorCollectionToIDB === 'function') mirrorCollectionToIDB('solivent_platforms', mergedPlatforms);
+                        }
+                        if (Array.isArray(d.platformGroups)) {
+                            localStorage.setItem('solivent_platform_groups', JSON.stringify(d.platformGroups));
+                            if (typeof mirrorCollectionToIDB === 'function') mirrorCollectionToIDB('solivent_platform_groups', d.platformGroups);
+                        }
+                        if (Array.isArray(d.collapsedGroups)) localStorage.setItem('solivent_collapsed_groups', JSON.stringify(d.collapsedGroups));
+                        if (Array.isArray(d.notes)) localStorage.setItem('solivent_notes', JSON.stringify(d.notes));
+                        if (Array.isArray(d.arborPartes)) localStorage.setItem('solivent_partes_arbor', JSON.stringify(d.arborPartes));
+                        if (Array.isArray(d.maqPartes)) localStorage.setItem('solivent_partes_maq', JSON.stringify(d.maqPartes));
+                        if (Array.isArray(d.arborPiecesCatalog)) localStorage.setItem('solivent_arbor_pieces', JSON.stringify(d.arborPiecesCatalog));
+                        if (Array.isArray(d.maqCatalog)) localStorage.setItem('solivent_maquinaria_cat', JSON.stringify(d.maqCatalog));
+                        if (d.mantenimientoState && Array.isArray(d.mantenimientoState.clients)) { localStorage.setItem('gardening_app_state_v2', JSON.stringify(d.mantenimientoState)); mntAppState = mntLoadState(); if (activeTabKey === 'mantenimiento') mntUpdateApp(); }
+                        if (Array.isArray(d.proyectosDeletedIds)) localStorage.setItem('solivent_proyectos_deleted_v1', JSON.stringify(d.proyectosDeletedIds));
+                        if (d.proyectosSeqByYear && typeof d.proyectosSeqByYear === 'object') localStorage.setItem('solivent_proyectos_seq_v1', JSON.stringify(d.proyectosSeqByYear));
+                        if (Array.isArray(d.proyectos)) localStorage.setItem('solivent_proyectos_v1', JSON.stringify(d.proyectos));
+                        if (Array.isArray(d.proyectosDeletedUsersIds)) localStorage.setItem('solivent_proyectos_deleted_users_v1', JSON.stringify(d.proyectosDeletedUsersIds));
+                        if (Array.isArray(d.proyectosUsers)) localStorage.setItem('solivent_proyectos_users_v1', JSON.stringify(d.proyectosUsers));
+                        if (d.proyectosCatalogs) localStorage.setItem('solivent_proyectos_catalogs_v1', JSON.stringify(d.proyectosCatalogs));
+                        if (Array.isArray(d.expeditionHistory)) localStorage.setItem('solivent_expeditions', JSON.stringify(d.expeditionHistory));
+                        if (Array.isArray(d.quickMessages)) localStorage.setItem('solivent_quick_messages', JSON.stringify(d.quickMessages));
+                        if (Array.isArray(d.internalRecipients)) localStorage.setItem('solivent_internal_recipients', JSON.stringify(d.internalRecipients));
+                        if (Array.isArray(d.internalNotifyTemplates)) localStorage.setItem('solivent_internal_notify_templates', JSON.stringify(d.internalNotifyTemplates));
+                        if (Array.isArray(d.internalBatchNotifyTemplates)) localStorage.setItem('solivent_internal_batch_templates', JSON.stringify(d.internalBatchNotifyTemplates));
+                        if (Array.isArray(d.homeModulesOrder)) localStorage.setItem('solivent_home_order', JSON.stringify(d.homeModulesOrder));
+                        if (d.homeModuleTexts && typeof d.homeModuleTexts === 'object') localStorage.setItem('solivent_home_module_texts', JSON.stringify(d.homeModuleTexts));
+                        if (typeof d.customAppTitle === 'string') localStorage.setItem('solivent_custom_app_title', d.customAppTitle);
+                        if (typeof d.customMailTitle === 'string') localStorage.setItem('solivent_custom_mail_title', d.customMailTitle);
+                        if (typeof d.geminiApiKey === 'string' && d.geminiApiKey.trim()) {
+                            localStorage.setItem('solivent_gemini_api_key', d.geminiApiKey.trim());
+                        }
+                        if (typeof d.gmailClientId === 'string' && d.gmailClientId.trim()) {
+                            localStorage.setItem('solivent_gmail_client_id', d.gmailClientId.trim());
+                        }
+
+                        notesList = getNotes();
+                        renderHomeModules();
+                        renderHomeAlerts();
+                        updateCalendarEvents();
+                        startAlertSupervisor();
+                        updateGeminiStatusIndicator();
+                        if (typeof refreshExportGeminiBadge === 'function') refreshExportGeminiBadge();
+
+                        showToast('¡Copia de seguridad general restaurada con éxito!');
+                        return;
+                    }
+
+                    // Caso 2B: Respaldo individual del módulo Control de Horas de Mantenimiento
+                    if (parsed && Array.isArray(parsed.clients) && parsed.clients.length > 0 && (parsed.clients[0].rates || parsed.clients[0].ratesList)) {
+                        localStorage.setItem('gardening_app_state_v2', JSON.stringify(parsed));
+                        mntAppState = mntLoadState();
+                        if (activeTabKey === 'mantenimiento') mntUpdateApp();
+                        showToast('Respaldo de Control de Horas de Mantenimiento restaurado');
+                        return;
+                    }
+
+                    // Caso 2: Respaldo individual del módulo de Partes (arborPartes / maqPartes)
+                    if (parsed && (Array.isArray(parsed.arborPartes) || Array.isArray(parsed.maqPartes))) {
+                        if (Array.isArray(parsed.arborPartes)) localStorage.setItem('solivent_partes_arbor', JSON.stringify(parsed.arborPartes));
+                        if (Array.isArray(parsed.maqPartes)) localStorage.setItem('solivent_partes_maq', JSON.stringify(parsed.maqPartes));
+                        if (Array.isArray(parsed.arborPieces)) localStorage.setItem('solivent_arbor_pieces', JSON.stringify(parsed.arborPieces));
+                        if (Array.isArray(parsed.maqCatalog)) localStorage.setItem('solivent_maquinaria_cat', JSON.stringify(parsed.maqCatalog));
+                        showToast('Respaldo de Partes y Catálogos restaurado');
+                        return;
+                    }
+
+                    // Caso 3: Respaldo individual en array (Contactos, Plataformas o Notas)
+                    if (Array.isArray(parsed)) {
+                        if (parsed.length === 0) {
+                            showToast('El archivo seleccionado está vacío');
+                            return;
+                        }
+                        const sample = parsed[0];
+                        if (sample && typeof sample === 'object') {
+                            if ('url' in sample && 'pass' in sample) {
+                                savePlatformsData(parsed);
+                                showToast('Respaldo individual de Plataformas restaurado');
+                                return;
+                            }
+                            if ('phone' in sample && 'category' in sample) {
+                                saveContactsData(parsed);
+                                showToast('Respaldo individual de Contactos restaurado');
+                                return;
+                            }
+                            if ('title' in sample && ('color' in sample || 'datetime' in sample || 'alertUnit' in sample)) {
+                                saveNotesData(parsed);
+                                showToast('Respaldo individual de Notas restaurado');
+                                return;
+                            }
+                        }
+                    }
+
+                    alert('El archivo seleccionado no corresponde a una copia de seguridad válida de la suite.');
+                } catch (err) {
+                    console.error(err);
+                    alert('Error al leer el archivo JSON de copia de seguridad.');
+                }
+            };
+            reader.readAsText(file);
+            e.target.value = '';
+        }
+
+        function goToHome() {
+            activeTabKey = 'home';
+            try {
+                const cleanUrl = new URL(window.location.href);
+                if (cleanUrl.searchParams.has('tab')) {
+                    cleanUrl.searchParams.delete('tab');
+                    window.history.replaceState({}, '', cleanUrl.toString());
+                }
+            } catch (e) {}
+            MODULE_CONFIG.forEach(m => {
+                const sec = document.getElementById(m.sectionId);
+                if (sec) sec.classList.add('hidden');
+            });
+            document.getElementById('sectionHome').classList.remove('hidden');
+            document.getElementById('moduleNavHeader').classList.add('hidden');
+            renderHomeModules();
+            renderHomeAlerts();
+            if (typeof updateBrowserTabAppearance === 'function') updateBrowserTabAppearance('home');
+        }
+
+        function switchTab(tabKey) {
+            activeTabKey = tabKey;
+            document.getElementById('sectionHome').classList.add('hidden');
+
+            const current = MODULE_CONFIG.find(m => m.key === tabKey);
+            MODULE_CONFIG.forEach(m => {
+                const sec = document.getElementById(m.sectionId);
+                if (sec) {
+                    if (m.key === tabKey) sec.classList.remove('hidden');
+                    else sec.classList.add('hidden');
+                }
+            });
+
+            if (current) {
+                const customInfo = (typeof getHomeModuleCustomTexts === 'function' ? getHomeModuleCustomTexts()[tabKey] : null);
+                const displayLabel = (customInfo && customInfo.label) ? customInfo.label : current.label;
+                const navHeader = document.getElementById('moduleNavHeader');
+                navHeader.classList.remove('hidden');
+                document.getElementById('moduleNavTitle').innerHTML = `
+                    <i class="${current.icon} text-brand-600"></i>
+                    <span>${escapeHtml(displayLabel)}</span>
+                `;
+            }
+            if (typeof updateBrowserTabAppearance === 'function') updateBrowserTabAppearance(tabKey);
+
+            if (tabKey === 'mail') {
+                initMailSection();
+            } else if (tabKey === 'convert') {
+                renderExpeditionHistory();
+            } else if (tabKey === 'contacts') {
+                renderContacts();
+            } else if (tabKey === 'notes') {
+                renderNotes();
+                setTimeout(() => {
+                    initCalendar();
+                    if (calendarInstance) calendarInstance.updateSize();
+                }, 50);
+            } else if (tabKey === 'labels') {
+                updateLabelsUI();
+            } else if (tabKey === 'platforms') {
+                renderPlatforms();
+            } else if (tabKey === 'arbor') {
+                switchArborSubTool('arbor');
+            } else if (tabKey === 'maquinaria') {
+                switchMaqSubTool('maq');
+            } else if (tabKey === 'mantenimiento') {
+                initMantenimientoModule();
+            } else if (tabKey === 'proyectos') {
+                initProjectsModule();
+            }
+        }
