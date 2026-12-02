@@ -11568,10 +11568,11 @@ REGLAS:
         function scheduleGmailSilentRefresh() {
             if (gmailSilentRefreshTimer) clearTimeout(gmailSilentRefreshTimer);
             if (!gmailAccessToken || !gmailTokenExpiresAt) return;
-            // Renovar silenciosamente ~6 minutos antes de que caduque el token
-            const delayMs = Math.max(30 * 1000, (gmailTokenExpiresAt - Date.now()) - (6 * 60 * 1000));
+            // Cuando el token caduque, actualizar el botón sin abrir ventanas emergentes automáticas
+            const delayMs = Math.max(10 * 1000, gmailTokenExpiresAt - Date.now());
             gmailSilentRefreshTimer = setTimeout(() => {
-                silentRefreshGmailToken().catch(() => {});
+                clearGmailSessionToken(false);
+                updateMailConnectionUI(false);
             }, delayMs);
         }
 
@@ -11643,15 +11644,9 @@ REGLAS:
             if (gmailAccessToken && Date.now() < gmailTokenExpiresAt) {
                 return gmailAccessToken;
             }
-            try {
-                await silentRefreshGmailToken();
-                if (gmailAccessToken && Date.now() < gmailTokenExpiresAt) {
-                    return gmailAccessToken;
-                }
-            } catch (e) {
-                if (allowInteractiveFallback) {
-                    connectGoogleMailOAuth(true);
-                }
+            updateMailConnectionUI(false);
+            if (allowInteractiveFallback) {
+                connectGoogleMailOAuth(true);
             }
             throw new Error('AUTH_REQUIRED');
         }
@@ -12234,17 +12229,7 @@ REGLAS:
                 loadMailThreads(false);
                 return;
             }
-            // Si el usuario ya había iniciado sesión anteriormente, intentar reconexión silenciosa automática
-            if (localStorage.getItem('solivent_gmail_was_connected') === '1' && window.location.protocol !== 'file:') {
-                document.getElementById('mailThreadsList').innerHTML = '<div class="p-8 text-center text-xs text-gray-400"><i class="fa-solid fa-spinner fa-spin text-brand-600 mr-1.5"></i> Reconectando automáticamente con Google Workspace...</div>';
-                try {
-                    await silentRefreshGmailToken();
-                    updateMailConnectionUI(true, currentConnectedMailAddress);
-                    refreshHomeMailBadge();
-                    loadMailThreads(false);
-                    return;
-                } catch (e) {}
-            }
+            // No lanzar popups automáticos de Google al entrar: si la sesión expiró, el usuario inicia con un clic
             updateMailConnectionUI(false);
             document.getElementById('mailThreadsList').innerHTML = '<div class="p-8 text-center text-xs text-gray-400">Pulsa <strong>Iniciar Sesión con Google</strong> arriba para ver tus correos de asesor@solivent.eu en tiempo real.</div>';
         }
@@ -18280,46 +18265,39 @@ ${JSON.stringify(catalog)}`;
 
         async function triggerBackgroundMailAutoSync(forceThreadCheck = false) {
             if (window.location.protocol === 'file:') return;
-            if (localStorage.getItem('solivent_gmail_was_connected') !== '1') return;
+            if (!gmailAccessToken || Date.now() >= gmailTokenExpiresAt) {
+                updateMailConnectionUI(false);
+                return;
+            }
 
             try {
-                if (!gmailAccessToken || Date.now() >= (gmailTokenExpiresAt - 5 * 60 * 1000)) {
-                    await silentRefreshGmailToken();
-                    updateMailConnectionUI(true, currentConnectedMailAddress);
-                }
-                if (gmailAccessToken && Date.now() < gmailTokenExpiresAt) {
-                    await refreshHomeMailBadge(forceThreadCheck);
-                }
+                await refreshHomeMailBadge(forceThreadCheck);
             } catch (e) {}
         }
 
-        // Sincronización automática periódica cada 30 segundos en segundo plano
+        // Sincronización automática periódica cada 30 segundos (solo con sesión activa, sin popups)
         setInterval(() => {
             triggerBackgroundMailAutoSync(false);
         }, 30 * 1000);
 
-        // Reconexión y sincronización inmediata al volver a la pestaña o ventana tras inactividad
+        // Sincronización inmediata al volver a la pestaña o ventana si hay sesión activa
         document.addEventListener('visibilitychange', () => {
-            if (document.visibilityState === 'visible') {
+            if (document.visibilityState === 'visible' && gmailAccessToken && Date.now() < gmailTokenExpiresAt) {
                 triggerBackgroundMailAutoSync(true);
             }
         });
 
         window.addEventListener('focus', () => {
-            triggerBackgroundMailAutoSync(true);
+            if (gmailAccessToken && Date.now() < gmailTokenExpiresAt) {
+                triggerBackgroundMailAutoSync(true);
+            }
         });
 
         window.addEventListener('load', () => {
-            if (localStorage.getItem('solivent_gmail_was_connected') === '1' && window.location.protocol !== 'file:') {
+            if (window.location.protocol !== 'file:' && gmailAccessToken && Date.now() < gmailTokenExpiresAt) {
                 setTimeout(() => {
-                    if (gmailAccessToken && Date.now() < gmailTokenExpiresAt) {
-                        scheduleGmailSilentRefresh();
-                        refreshHomeMailBadge();
-                    } else {
-                        silentRefreshGmailToken().then(() => {
-                            refreshHomeMailBadge();
-                        }).catch(() => {});
-                    }
+                    scheduleGmailSilentRefresh();
+                    refreshHomeMailBadge();
                 }, 1200);
             }
         });
