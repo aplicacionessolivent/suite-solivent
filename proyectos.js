@@ -2816,11 +2816,14 @@ Sol i Vent Paisajes S.L.`,
             }
         }
 
+        let lockedActivePrjUserId = '';
+
         function populatePrivacyLockUsers() {
             const users = typeof getPrjUsers === 'function' ? getPrjUsers() : [];
             const authForm = document.getElementById('privacyLockAuthForm');
             const noUsersBox = document.getElementById('privacyLockNoUsersBox');
-            const userSel = document.getElementById('privacyLockUserSelect');
+            const userWrap = document.getElementById('privacyLockUsernameWrap');
+            const userInp = document.getElementById('privacyLockUserNameInput');
             const passInp = document.getElementById('privacyLockPassInput');
             const errBox = document.getElementById('privacyLockErrorMsg');
             const eye = document.getElementById('privacyLockEye');
@@ -2833,6 +2836,7 @@ Sol i Vent Paisajes S.L.`,
             if (eye) eye.className = 'fa-solid fa-eye';
 
             if (!users || users.length === 0) {
+                lockedActivePrjUserId = '';
                 if (authForm) authForm.classList.add('hidden');
                 if (noUsersBox) noUsersBox.classList.remove('hidden');
                 return;
@@ -2841,13 +2845,24 @@ Sol i Vent Paisajes S.L.`,
             if (authForm) authForm.classList.remove('hidden');
             if (noUsersBox) noUsersBox.classList.add('hidden');
 
-            if (userSel) {
-                const activeSess = typeof getCurrentPrjSession === 'function' ? getCurrentPrjSession() : null;
-                userSel.innerHTML = users.map(u =>
-                    `<option value="${escapeHtml(u.id)}">${escapeHtml(u.name)} (${escapeHtml(u.role || 'Técnico')})</option>`
-                ).join('');
-                if (activeSess && users.some(u => u.id === activeSess.id)) {
-                    userSel.value = activeSess.id;
+            const activeSess = typeof getCurrentPrjSession === 'function' ? getCurrentPrjSession() : null;
+            const activeUser = activeSess ? users.find(u => u.id === activeSess.id) : null;
+
+            if (activeUser) {
+                // Caso 1: Hay un usuario activo -> ocultar nombre y desplegable, pedir exclusivamente su clave
+                lockedActivePrjUserId = activeUser.id;
+                if (userWrap) userWrap.classList.add('hidden');
+                if (userInp) {
+                    userInp.required = false;
+                    userInp.value = '';
+                }
+            } else {
+                // Caso 2: Nadie inició sesión todavía en Proyectos -> pedir escribir usuario + contraseña
+                lockedActivePrjUserId = '';
+                if (userWrap) userWrap.classList.remove('hidden');
+                if (userInp) {
+                    userInp.required = true;
+                    userInp.value = '';
                 }
             }
         }
@@ -2865,15 +2880,27 @@ Sol i Vent Paisajes S.L.`,
                     eye.className = 'fa-solid fa-eye text-xs';
                 });
                 try { sessionStorage.setItem(SUITE_PRIVACY_LOCK_SESSION_KEY, '1'); } catch (e) {}
+                populatePrivacyLockUsers();
                 const subEl = document.getElementById('privacyLockSubtitle');
                 if (subEl) {
-                    subEl.innerText = reasonText || 'Introduce tu contraseña / PIN de Proyectos para continuar.';
+                    if (reasonText) {
+                        subEl.innerText = reasonText;
+                    } else if (lockedActivePrjUserId) {
+                        subEl.innerText = 'Introduce la contraseña / PIN de tu usuario activo para desbloquear.';
+                    } else {
+                        subEl.innerText = 'Introduce tu usuario y contraseña de Proyectos para desbloquear.';
+                    }
                 }
-                populatePrivacyLockUsers();
                 overlay.classList.remove('hidden');
                 setTimeout(() => {
+                    const userWrap = document.getElementById('privacyLockUsernameWrap');
+                    const uInp = document.getElementById('privacyLockUserNameInput');
                     const pInp = document.getElementById('privacyLockPassInput');
-                    if (pInp && !pInp.closest('form').classList.contains('hidden')) pInp.focus();
+                    if (userWrap && !userWrap.classList.contains('hidden') && uInp) {
+                        uInp.focus();
+                    } else if (pInp && !pInp.closest('form').classList.contains('hidden')) {
+                        pInp.focus();
+                    }
                 }, 60);
             } else {
                 try { sessionStorage.removeItem(SUITE_PRIVACY_LOCK_SESSION_KEY); } catch (e) {}
@@ -2884,23 +2911,39 @@ Sol i Vent Paisajes S.L.`,
 
         async function submitPrivacyLockUnlock(e) {
             e.preventDefault();
-            const userSel = document.getElementById('privacyLockUserSelect');
+            const userInp = document.getElementById('privacyLockUserNameInput');
             const passInp = document.getElementById('privacyLockPassInput');
             const errBox = document.getElementById('privacyLockErrorMsg');
-            const userId = userSel ? userSel.value : '';
             const pass = passInp ? passInp.value : '';
 
             const users = typeof getPrjUsers === 'function' ? getPrjUsers() : [];
-            const user = users.find(u => u.id === userId);
-            if (!user) return;
+            let targetUser = null;
 
-            const ok = typeof verifyPrjPassword === 'function'
-                ? await verifyPrjPassword(pass, user.passHash)
+            if (lockedActivePrjUserId) {
+                // Solo se admite la clave del usuario que tenía la sesión activa en ese equipo
+                targetUser = users.find(u => u.id === lockedActivePrjUserId) || null;
+            } else {
+                const typedName = (userInp ? userInp.value : '').trim().toLowerCase();
+                if (!typedName) {
+                    if (errBox) {
+                        errBox.innerText = 'Escribe tu nombre de usuario de Proyectos.';
+                        errBox.classList.remove('hidden');
+                    }
+                    if (userInp) userInp.focus();
+                    return;
+                }
+                targetUser = users.find(u => u.name && u.name.trim().toLowerCase() === typedName) || null;
+            }
+
+            const ok = (targetUser && typeof verifyPrjPassword === 'function')
+                ? await verifyPrjPassword(pass, targetUser.passHash)
                 : false;
 
             if (!ok) {
                 if (errBox) {
-                    errBox.innerText = 'Contraseña / PIN incorrecto. Inténtalo de nuevo.';
+                    errBox.innerText = lockedActivePrjUserId
+                        ? 'Contraseña / PIN incorrecto para la sesión activa.'
+                        : 'Usuario o contraseña incorrectos.';
                     errBox.classList.remove('hidden');
                 }
                 if (passInp) {
@@ -2911,11 +2954,11 @@ Sol i Vent Paisajes S.L.`,
             }
 
             if (typeof setCurrentPrjSession === 'function') {
-                setCurrentPrjSession(user);
+                setCurrentPrjSession(targetUser);
             }
             toggleQuickPrivacyLock(false);
             if (typeof showToast === 'function') {
-                showToast(`Pantalla desbloqueada (${user.name})`);
+                showToast('Pantalla desbloqueada');
             }
         }
 

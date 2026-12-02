@@ -92,7 +92,7 @@
         </div>
     </header>
 
-    <!-- Pantalla de Bloqueo Rápido de Privacidad con Contraseña/PIN de Proyectos -->
+    <!-- Pantalla de Bloqueo Rápido de Privacidad (Solo clave del usuario activo, sin mostrar nombre ni desplegable) -->
     <div id="suitePrivacyLockOverlay" class="fixed inset-0 bg-slate-900/95 backdrop-blur-md flex items-center justify-center hidden z-[120] p-4">
         <div class="bg-white dark:bg-gray-800 rounded-3xl shadow-2xl max-w-sm w-full p-7 space-y-5 border border-gray-200 dark:border-gray-700">
             <div class="text-center space-y-2">
@@ -100,19 +100,19 @@
                     <i class="fa-solid fa-shield-halved"></i>
                 </div>
                 <h3 class="text-lg font-black text-gray-900 dark:text-white">Suite Bloqueada</h3>
-                <p id="privacyLockSubtitle" class="text-xs text-gray-500 dark:text-gray-400">Introduce tu contraseña / PIN de Proyectos para continuar.</p>
+                <p id="privacyLockSubtitle" class="text-xs text-gray-500 dark:text-gray-400">Introduce tu contraseña / PIN personal para desbloquear.</p>
             </div>
 
-            <!-- Caso A: Existen usuarios de Proyectos -->
+            <!-- Caso A: Sesión activa en Proyectos (o usuarios registrados): sin desplegable ni nombre visible -->
             <form id="privacyLockAuthForm" onsubmit="submitPrivacyLockUnlock(event)" class="space-y-3 text-xs">
-                <div>
-                    <label class="block font-semibold text-gray-700 dark:text-gray-300 mb-1">Usuario:</label>
-                    <select id="privacyLockUserSelect" class="w-full px-3 py-2.5 border border-gray-300 dark:border-gray-600 rounded-xl bg-gray-50 dark:bg-gray-700 font-bold text-gray-900 dark:text-white focus:ring-2 focus:ring-brand-500 focus:outline-none"></select>
+                <div id="privacyLockUsernameWrap" class="hidden">
+                    <label class="block font-semibold text-gray-700 dark:text-gray-300 mb-1">Usuario de Proyectos:</label>
+                    <input type="text" id="privacyLockUserNameInput" autocomplete="off" placeholder="Escribe tu nombre de usuario..." class="w-full px-3 py-2.5 border border-gray-300 dark:border-gray-600 rounded-xl bg-gray-50 dark:bg-gray-700 font-bold text-gray-900 dark:text-white focus:ring-2 focus:ring-brand-500 focus:outline-none">
                 </div>
                 <div>
                     <label class="block font-semibold text-gray-700 dark:text-gray-300 mb-1">Contraseña / PIN:</label>
                     <div class="relative">
-                        <input type="password" id="privacyLockPassInput" required placeholder="Clave de Proyectos..." class="w-full pl-3 pr-9 py-2.5 border border-gray-300 dark:border-gray-600 rounded-xl bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white font-semibold focus:ring-2 focus:ring-brand-500 focus:outline-none">
+                        <input type="password" id="privacyLockPassInput" required placeholder="Introduce tu clave..." class="w-full pl-3 pr-9 py-2.5 border border-gray-300 dark:border-gray-600 rounded-xl bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white font-semibold focus:ring-2 focus:ring-brand-500 focus:outline-none">
                         <button type="button" onclick="toggleInputPasswordVisibility('privacyLockPassInput', 'privacyLockEye')" class="absolute inset-y-0 right-0 px-3 text-gray-400 hover:text-brand-600 flex items-center" title="Mostrar / ocultar clave">
                             <i id="privacyLockEye" class="fa-solid fa-eye"></i>
                         </button>
@@ -127,7 +127,7 @@
             <!-- Caso B: Si aún no se ha creado ningún usuario en Proyectos -->
             <div id="privacyLockNoUsersBox" class="hidden space-y-3 text-center">
                 <p class="text-[11px] text-amber-800 dark:text-amber-200 bg-amber-50 dark:bg-amber-900/30 p-2.5 rounded-xl border border-amber-200 dark:border-amber-800">
-                    Aún no hay usuarios creados en <strong>Gestión de Proyectos</strong>. Crea un usuario allí para proteger el bloqueo con contraseña.
+                    Aún no hay usuarios creados en <strong>Gestión de Proyectos</strong> en este navegador. Inicia sesión o crea tu usuario allí para proteger el bloqueo con contraseña.
                 </p>
                 <button type="button" onclick="toggleQuickPrivacyLock(false)" class="w-full py-3 px-4 bg-brand-600 hover:bg-brand-700 text-white font-bold text-sm rounded-xl shadow-lg transition flex items-center justify-center gap-2">
                     <i class="fa-solid fa-lock-open"></i> <span>Desbloquear Pantalla</span>
