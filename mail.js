@@ -53,11 +53,14 @@
         function scheduleGmailSilentRefresh() {
             if (gmailSilentRefreshTimer) clearTimeout(gmailSilentRefreshTimer);
             if (!gmailAccessToken || !gmailTokenExpiresAt) return;
-            // Cuando el token caduque, actualizar el botón sin abrir ventanas emergentes automáticas
-            const delayMs = Math.max(10 * 1000, gmailTokenExpiresAt - Date.now());
-            gmailSilentRefreshTimer = setTimeout(() => {
-                clearGmailSessionToken(false);
-                updateMailConnectionUI(false);
+            const delayMs = Math.max(15 * 1000, gmailTokenExpiresAt - Date.now() - 60 * 1000);
+            gmailSilentRefreshTimer = setTimeout(async () => {
+                try {
+                    await silentRefreshGmailToken();
+                } catch (e) {
+                    clearGmailSessionToken(false);
+                    updateMailConnectionUI(false);
+                }
             }, delayMs);
         }
 
@@ -144,7 +147,7 @@
         let mailThreadNewestFirst = true;
         let mailComposeAttachments = [];
         let gmailUserLabelsList = [];
-        let currentConnectedMailAddress = 'asesor@solivent.eu';
+        let currentConnectedMailAddress = localStorage.getItem('solivent_gmail_user_email') || 'asesor@solivent.eu';
 
         function getGmailClientId() {
             return (localStorage.getItem('solivent_gmail_client_id') || DEFAULT_GMAIL_CLIENT_ID).trim();
@@ -474,7 +477,7 @@
             return gmailTokenClient;
         }
 
-        function connectGoogleMailOAuth(interactive = true, afterCallback = null) {
+        function connectGoogleMailOAuth(interactive = true, afterCallback = null, forceAccountPicker = false) {
             if (window.location.protocol === 'file:') {
                 alert('Para iniciar sesión con Google Workspace debes abrir la suite desde tu dirección web de GitHub Pages:\n\nhttps://aplicacionessolivent.github.io/suite-solivent/\n\n(Google bloquea el inicio de sesión OAuth desde archivos locales file:///)');
                 return;
@@ -485,7 +488,9 @@
                 return;
             }
             if (afterCallback) pendingPostAuthAction = afterCallback;
-            client.requestAccessToken({ prompt: interactive ? 'select_account' : '' });
+            const wasConnectedBefore = localStorage.getItem('solivent_gmail_was_connected') === '1';
+            const promptMode = forceAccountPicker ? 'select_account' : ((interactive && !wasConnectedBefore) ? 'select_account' : '');
+            client.requestAccessToken({ prompt: promptMode });
         }
 
         async function gmailApiFetch(path, options = {}, isRetry = false) {
@@ -544,6 +549,7 @@
                     updateBrowserTabAppearance('mail');
                 }
                 currentConnectedMailAddress = profile.emailAddress || 'asesor@solivent.eu';
+                try { localStorage.setItem('solivent_gmail_user_email', currentConnectedMailAddress); } catch (e) {}
                 updateMailConnectionUI(true, currentConnectedMailAddress);
                 await loadGmailUserLabels();
 
@@ -714,9 +720,8 @@
                 loadMailThreads(false);
                 return;
             }
-            // Si ya había iniciado sesión anteriormente en este navegador, intentar renovación silenciosa sin popup
             if (localStorage.getItem('solivent_gmail_was_connected') === '1' && window.location.protocol !== 'file:') {
-                document.getElementById('mailThreadsList').innerHTML = '<div class="p-8 text-center text-xs text-gray-400"><i class="fa-solid fa-spinner fa-spin text-brand-600 mr-1.5"></i> Reconectando sesión de Google Workspace...</div>';
+                document.getElementById('mailThreadsList').innerHTML = '<div class="p-8 text-center text-xs text-gray-400"><i class="fa-solid fa-spinner fa-spin text-brand-600 mr-1.5"></i> Reconectando con Google Workspace...</div>';
                 try {
                     const tok = await silentRefreshGmailToken();
                     if (tok) {
@@ -728,7 +733,7 @@
                 } catch (e) {}
             }
             updateMailConnectionUI(false);
-            document.getElementById('mailThreadsList').innerHTML = '<div class="p-8 text-center text-xs text-gray-400">Pulsa <strong>Iniciar Sesión con Google</strong> arriba para ver tus correos de asesor@solivent.eu en tiempo real.</div>';
+            document.getElementById('mailThreadsList').innerHTML = '<div class="p-8 text-center text-xs text-gray-400">Pulsa <strong>Conectar Google</strong> arriba para ver tus correos de ' + escapeHtml(currentConnectedMailAddress) + ' en tiempo real.</div>';
         }
 
         const MAIL_FOLDERS_META = {

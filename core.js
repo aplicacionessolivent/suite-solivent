@@ -317,6 +317,15 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs
         function handleHomeModuleClick(key) {
             if (justDraggedHome) return;
             if (key === 'mail') {
+                const shared = typeof loadStoredGmailToken === 'function' ? loadStoredGmailToken() : { token: null, expiresAt: 0 };
+                if (shared.token && Date.now() < shared.expiresAt) {
+                    openModuleInNewTab('mail');
+                    return;
+                }
+                if (localStorage.getItem('solivent_gmail_was_connected') === '1' && typeof connectGoogleMailOAuth === 'function' && window.location.protocol !== 'file:') {
+                    connectGoogleMailOAuth(true, () => openModuleInNewTab('mail'), false);
+                    return;
+                }
                 openModuleInNewTab('mail');
                 return;
             }
