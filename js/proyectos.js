@@ -2793,21 +2793,3 @@ Sol i Vent Paisajes S.L.`,
         }
 
         setTimeout(() => { restoreMissingCollectionsFromIDB(); }, 250);
-
-        function toggleQuickPrivacyLock(lock) {
-            const overlay = document.getElementById('suitePrivacyLockOverlay');
-            if (!overlay) return;
-            if (lock) {
-                document.querySelectorAll('[id^="pass_"]').forEach(el => {
-                    if (!el.innerText.includes('•') && !el.innerText.includes('sin contraseña')) {
-                        el.innerText = '••••••••••••';
-                    }
-                });
-                document.querySelectorAll('[id^="eye_"]').forEach(eye => {
-                    eye.className = 'fa-solid fa-eye text-xs';
-                });
-                overlay.classList.remove('hidden');
-            } else {
-                overlay.classList.add('hidden');
-            }
-        }

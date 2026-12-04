@@ -497,7 +497,7 @@
             btn.disabled = true;
             btn.innerText = 'Probando...';
             try {
-                const resp = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent', {
+                const resp = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent', {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
@@ -2618,7 +2618,7 @@
                     })
                 };
                 if (abortSignal) fetchOpts.signal = abortSignal;
-                response = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent', fetchOpts);
+                response = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent', fetchOpts);
             } catch (netErr) {
                 if (netErr && netErr.name === 'AbortError') {
                     throw new Error(exportAbortFlag ? 'EXPORT_CANCELLED' : 'La conexión con Gemini fue interrumpida.');
