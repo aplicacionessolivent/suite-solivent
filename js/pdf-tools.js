@@ -544,14 +544,23 @@ REGLAS:
                 }
 
                 activeExportAbortController = new AbortController();
+                let activeRetryOverrideMsg = '';
                 const elapsedTimer = setInterval(() => {
                     if (!exportAbortFlag) {
-                        updateExportProgress(pct, getProgressMsg());
+                        updateExportProgress(pct, activeRetryOverrideMsg || getProgressMsg());
                     }
                 }, 1000);
                 let parsed;
                 try {
-                    parsed = await callGeminiVisionJSON(prompt, [{ mimeType: 'image/jpeg', data: base64Data }], activeExportAbortController.signal);
+                    parsed = await callGeminiVisionJSON(
+                        prompt,
+                        [{ mimeType: 'image/jpeg', data: base64Data }],
+                        activeExportAbortController.signal,
+                        (retryMsg) => {
+                            activeRetryOverrideMsg = retryMsg;
+                            updateExportProgress(pct, retryMsg);
+                        }
+                    );
                 } finally {
                     clearInterval(elapsedTimer);
                     activeExportAbortController = null;

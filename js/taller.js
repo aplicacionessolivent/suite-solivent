@@ -2591,42 +2591,87 @@
             return images;
         }
 
-        async function callGeminiVisionJSON(promptText, base64Images, abortSignal = null) {
+        function waitAbortableMs(ms, abortSignal = null) {
+            return new Promise((resolve, reject) => {
+                if ((typeof exportAbortFlag !== 'undefined' && exportAbortFlag) || (abortSignal && abortSignal.aborted)) {
+                    reject(new Error('EXPORT_CANCELLED'));
+                    return;
+                }
+                let checkInterval = null;
+                const onAbort = () => {
+                    clearTimeout(timer);
+                    if (checkInterval) clearInterval(checkInterval);
+                    reject(new Error('EXPORT_CANCELLED'));
+                };
+                const timer = setTimeout(() => {
+                    if (checkInterval) clearInterval(checkInterval);
+                    if (abortSignal) abortSignal.removeEventListener('abort', onAbort);
+                    resolve();
+                }, ms);
+                if (abortSignal) {
+                    abortSignal.addEventListener('abort', onAbort, { once: true });
+                }
+                checkInterval = setInterval(() => {
+                    if (typeof exportAbortFlag !== 'undefined' && exportAbortFlag) {
+                        clearTimeout(timer);
+                        clearInterval(checkInterval);
+                        if (abortSignal) abortSignal.removeEventListener('abort', onAbort);
+                        reject(new Error('EXPORT_CANCELLED'));
+                    }
+                }, 250);
+            });
+        }
+
+        async function callGeminiVisionJSON(promptText, base64Images, abortSignal = null, onRetryStatus = null) {
             const apiKey = (localStorage.getItem('solivent_gemini_api_key') || '').trim();
             if (!apiKey) {
                 openGeminiConfigModal();
                 throw new Error('Falta configurar la API Key de Gemini.');
             }
 
-
             const parts = [{ text: promptText }];
             base64Images.forEach(img => {
                 parts.push({ inline_data: { mime_type: img.mimeType, data: img.data } });
             });
 
-            let response;
-            try {
-                const fetchOpts = {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'x-goog-api-key': apiKey
-                    },
-                    body: JSON.stringify({
-                        contents: [{ parts }],
-                        generationConfig: { response_mime_type: 'application/json' }
-                    })
-                };
-                if (abortSignal) fetchOpts.signal = abortSignal;
-                response = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent', fetchOpts);
-            } catch (netErr) {
-                if (netErr && netErr.name === 'AbortError') {
-                    throw new Error(exportAbortFlag ? 'EXPORT_CANCELLED' : 'La conexión con Gemini fue interrumpida.');
-                }
-                throw new Error('No se pudo conectar con Google Gemini desde este navegador (posible bloqueo de firewall/proxy en Terminal Server o falta de internet).');
-            }
+            const maxAttempts = 4; // 1 intento inicial + hasta 3 reintentos con espera progresiva
+            const retryDelaysSec = [4, 8, 15];
+            let lastError = null;
 
-            if (!response.ok) {
+            for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+                if ((typeof exportAbortFlag !== 'undefined' && exportAbortFlag) || (abortSignal && abortSignal.aborted)) {
+                    throw new Error('EXPORT_CANCELLED');
+                }
+
+                let response;
+                try {
+                    const fetchOpts = {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'x-goog-api-key': apiKey
+                        },
+                        body: JSON.stringify({
+                            contents: [{ parts }],
+                            generationConfig: { response_mime_type: 'application/json' }
+                        })
+                    };
+                    if (abortSignal) fetchOpts.signal = abortSignal;
+                    response = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent', fetchOpts);
+                } catch (netErr) {
+                    if ((netErr && netErr.name === 'AbortError') || (typeof exportAbortFlag !== 'undefined' && exportAbortFlag)) {
+                        throw new Error((typeof exportAbortFlag !== 'undefined' && exportAbortFlag) ? 'EXPORT_CANCELLED' : 'La conexión con Gemini fue interrumpida.');
+                    }
+                    throw new Error('No se pudo conectar con Google Gemini desde este navegador (posible bloqueo de firewall/proxy en Terminal Server o falta de internet).');
+                }
+
+                if (response.ok) {
+                    const json = await response.json();
+                    const rawText = json.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
+                    const cleanJson = rawText.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
+                    return JSON.parse(cleanJson);
+                }
+
                 let detail = '';
                 try {
                     const errJson = await response.json();
@@ -2634,13 +2679,31 @@
                 } catch (e) {
                     detail = await response.text();
                 }
-                throw new Error(`Error de Google Gemini (${response.status}): ${detail}`);
+
+                const isTransientOverload = response.status === 503 || response.status === 429 || /high demand|overloaded|unavailable|quota|rate limit/i.test(detail);
+                lastError = new Error(`Error de Google Gemini (${response.status}): ${detail}`);
+
+                if (!isTransientOverload || attempt === maxAttempts) {
+                    throw lastError;
+                }
+
+                const waitSec = retryDelaysSec[attempt - 1] || 10;
+                for (let remaining = waitSec; remaining > 0; remaining--) {
+                    if ((typeof exportAbortFlag !== 'undefined' && exportAbortFlag) || (abortSignal && abortSignal.aborted)) {
+                        throw new Error('EXPORT_CANCELLED');
+                    }
+                    const statusMsg = `Alta demanda en Google. Reintento automático ${attempt}/${maxAttempts - 1} en ${remaining}s... (pulsa "Detener proceso" para cancelar)`;
+                    if (typeof onRetryStatus === 'function') {
+                        onRetryStatus(statusMsg);
+                    } else if (typeof updateExportProgress === 'function' && document.getElementById('exportProgressBox') && !document.getElementById('exportProgressBox').classList.contains('hidden')) {
+                        const lbl = document.getElementById('exportProgressText');
+                        if (lbl) lbl.innerText = statusMsg;
+                    }
+                    await waitAbortableMs(1000, abortSignal);
+                }
             }
 
-            const json = await response.json();
-            const rawText = json.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
-            const cleanJson = rawText.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
-            return JSON.parse(cleanJson);
+            throw lastError || new Error('No se recibió respuesta de Google Gemini.');
         }
 
         async function runArborHandwritingOCR() {
