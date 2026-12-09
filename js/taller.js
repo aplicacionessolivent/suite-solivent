@@ -629,6 +629,7 @@
                         descRep: '',
                         usedPieces,
                         observaciones: '',
+                        reparado: false,
                         hasScan: false,
                         scanName: '',
                         createdAt: new Date().toISOString()
@@ -686,6 +687,7 @@
                             <div class="flex flex-wrap items-center gap-2">
                                 <span class="px-2.5 py-0.5 bg-brand-100 dark:bg-brand-900/40 text-brand-700 dark:text-brand-300 font-mono font-bold text-xs rounded-lg">Parte Nº ${escapeHtml(p.numParte)}</span>
                                 ${p.equipo ? `<span class="px-2 py-0.5 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 font-semibold text-xs rounded-lg">Equipo: ${escapeHtml(p.equipo)}</span>` : ''}
+                                ${p.reparado ? '<span class="px-2.5 py-0.5 bg-emerald-600 text-white text-[11px] font-extrabold rounded-full shadow-xs"><i class="fa-solid fa-circle-check mr-1"></i>REPARADO</span>' : ''}
                                 ${isCompleted
                                     ? '<span class="px-2 py-0.5 bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300 text-[11px] font-bold rounded-full">Cumplimentado</span>'
                                     : '<span class="px-2 py-0.5 bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300 text-[11px] font-bold rounded-full">Pendiente taller</span>'}
@@ -742,6 +744,11 @@
             document.getElementById('arborFechaRep').value = parte.fechaRep || '';
             document.getElementById('arborDescRep').value = parte.descRep || '';
             document.getElementById('arborObservaciones').value = parte.observaciones || '';
+            const repChk = document.getElementById('arborReparado');
+            if (repChk) {
+                repChk.checked = Boolean(parte.reparado);
+                updateArborReparadoBoxStyle(Boolean(parte.reparado));
+            }
             document.getElementById('arborPieceFilterInput').value = '';
 
             currentArborModalPiecesState = JSON.parse(JSON.stringify(parte.usedPieces || {}));
@@ -827,6 +834,30 @@
             }
         }
 
+        function updateArborReparadoBoxStyle(isReparado) {
+            const box = document.getElementById('arborReparadoBox');
+            if (!box) return;
+            if (isReparado) {
+                box.className = 'p-3.5 rounded-xl border-2 border-emerald-500 bg-emerald-50 dark:bg-emerald-900/30 transition-colors flex items-center justify-between gap-3';
+            } else {
+                box.className = 'p-3.5 rounded-xl border-2 border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-700/40 transition-colors flex items-center justify-between gap-3';
+            }
+        }
+
+        function onToggleArborReparado(checked) {
+            updateArborReparadoBoxStyle(checked);
+            if (checked) {
+                const fechaInp = document.getElementById('arborFechaRep');
+                if (fechaInp && !fechaInp.value) {
+                    const now = new Date();
+                    const yyyy = now.getFullYear();
+                    const mm = String(now.getMonth() + 1).padStart(2, '0');
+                    const dd = String(now.getDate()).padStart(2, '0');
+                    fechaInp.value = `${yyyy}-${mm}-${dd}`;
+                }
+            }
+        }
+
         function collectArborParteFormData() {
             const id = document.getElementById('arborEditId').value;
             const list = getArborPartes();
@@ -841,6 +872,7 @@
             list[idx].descRep = document.getElementById('arborDescRep').value.trim();
             list[idx].usedPieces = JSON.parse(JSON.stringify(currentArborModalPiecesState));
             list[idx].observaciones = document.getElementById('arborObservaciones').value.trim();
+            list[idx].reparado = Boolean(document.getElementById('arborReparado')?.checked);
 
             saveArborPartes(list);
             return list[idx];
@@ -1235,7 +1267,7 @@
 
                 // Bloque 4: Observaciones al final de la página
                 curY -= 12;
-                const obsH = Math.max(78, curY - margin - 38);
+                const obsH = Math.max(58, curY - margin - 64);
                 curY -= obsH;
 
                 techPage.drawRectangle({
@@ -1282,6 +1314,73 @@
                         });
                     }
                 }
+
+                // Casilla grande REPARADO para marcar con bolígrafo (o marcada si ya está reparado)
+                const repBoxY = margin + 8;
+                const repChkSize = 18;
+                techPage.drawRectangle({
+                    x: margin,
+                    y: repBoxY,
+                    width: 150,
+                    height: 28,
+                    color: parte.reparado ? rgb(0.92, 0.99, 0.95) : rgb(0.98, 0.99, 1.0),
+                    borderColor: parte.reparado ? rgb(0.06, 0.65, 0.42) : rgb(0.45, 0.5, 0.58),
+                    borderWidth: 1.2
+                });
+                techPage.drawRectangle({
+                    x: margin + 10,
+                    y: repBoxY + 5,
+                    width: repChkSize,
+                    height: repChkSize,
+                    color: rgb(1, 1, 1),
+                    borderColor: rgb(0.15, 0.2, 0.25),
+                    borderWidth: 1.5
+                });
+                if (parte.reparado) {
+                    techPage.drawText('X', {
+                        x: margin + 14.5,
+                        y: repBoxY + 9,
+                        size: 13,
+                        font: fontBold,
+                        color: rgb(0.06, 0.65, 0.42)
+                    });
+                }
+                techPage.drawText('REPARADO', {
+                    x: margin + 36,
+                    y: repBoxY + 9.5,
+                    size: 12.5,
+                    font: fontBold,
+                    color: rgb(0.1, 0.15, 0.22)
+                });
+
+                // Casilla grande REPARADO para marcar con bolígrafo
+                const repBoxY = margin + 8;
+                const repChkSize = 18;
+                techPage.drawRectangle({
+                    x: margin,
+                    y: repBoxY,
+                    width: 150,
+                    height: 28,
+                    color: rgb(0.98, 0.99, 1.0),
+                    borderColor: rgb(0.45, 0.5, 0.58),
+                    borderWidth: 1.2
+                });
+                techPage.drawRectangle({
+                    x: margin + 10,
+                    y: repBoxY + 5,
+                    width: repChkSize,
+                    height: repChkSize,
+                    color: rgb(1, 1, 1),
+                    borderColor: rgb(0.15, 0.2, 0.25),
+                    borderWidth: 1.5
+                });
+                techPage.drawText('REPARADO', {
+                    x: margin + 36,
+                    y: repBoxY + 9.5,
+                    size: 12.5,
+                    font: fontBold,
+                    color: rgb(0.1, 0.15, 0.22)
+                });
 
                 // Pie de firma del técnico
                 techPage.drawText('Firma del Técnico:', { x: pageW - margin - 170, y: margin + 18, size: 8, font: fontBold, color: rgb(0.35, 0.4, 0.45) });
@@ -1453,7 +1552,7 @@
 
                 // Bloque 4: Observaciones
                 curY -= 12;
-                const obsH = Math.max(78, curY - margin - 38);
+                const obsH = Math.max(58, curY - margin - 64);
                 curY -= obsH;
                 techPage.drawRectangle({
                     x: margin,
