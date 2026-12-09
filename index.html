@@ -199,7 +199,7 @@
         <!-- SECCIÓN NUEVA: AGENDA DE CONTACTOS -->
         <div id="sectionContacts" class="hidden space-y-6">
             <div class="flex flex-col md:flex-row justify-between items-center gap-4 bg-white dark:bg-gray-800 p-4 rounded-xl border border-gray-200 dark:border-gray-700 shadow-sm">
-                <div class="flex flex-col sm:flex-row items-center gap-3 w-full md:w-auto flex-1 max-w-xl">
+                <div class="flex flex-col sm:flex-row items-center gap-3 w-full md:w-auto flex-1 max-w-2xl">
                     <div class="relative w-full sm:w-64">
                         <i class="fa-solid fa-magnifying-glass absolute left-3 top-3 text-gray-400 text-sm"></i>
                         <input type="text" id="contactSearch" oninput="resetSuiteListPage('contacts'); renderContacts()" placeholder="Buscar por nombre, tlf, empresa..." class="w-full pl-9 pr-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white text-sm focus:ring-2 focus:ring-brand-500 focus:outline-none">
@@ -213,6 +213,14 @@
                             <option value="Subcontratas">Subcontratas</option>
                             <option value="Equipo / Personal">Equipo / Personal</option>
                             <option value="Otros">Otros</option>
+                        </select>
+                    </div>
+                    <div class="w-full sm:w-48">
+                        <select id="contactSortOrder" onchange="resetSuiteListPage('contacts'); renderContacts()" class="w-full py-2 px-3 border border-gray-300 dark:border-gray-600 rounded-lg bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white text-sm focus:ring-2 focus:ring-brand-500 focus:outline-none">
+                            <option value="name_asc" selected>Nombre (A → Z)</option>
+                            <option value="name_desc">Nombre (Z → A)</option>
+                            <option value="company_asc">Empresa (A → Z)</option>
+                            <option value="recent">Más recientes</option>
                         </select>
                     </div>
                 </div>
@@ -2690,6 +2698,17 @@
                 <div>
                     <label class="block font-semibold text-gray-700 dark:text-gray-300 mb-1">Observaciones</label>
                     <textarea id="arborObservaciones" rows="2" placeholder="Observaciones adicionales (si queda vacío se imprimen líneas para rellenar a mano)..." class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white text-xs focus:ring-2 focus:ring-brand-500 focus:outline-none"></textarea>
+                </div>
+
+                <!-- Fila 5B: Estado REPARADO -->
+                <div id="arborReparadoBox" class="p-3.5 rounded-xl border-2 border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-700/40 transition-colors flex items-center justify-between gap-3">
+                    <label class="inline-flex items-center gap-3.5 cursor-pointer select-none">
+                        <input type="checkbox" id="arborReparado" onchange="onToggleArborReparado(this.checked)" class="w-7 h-7 text-emerald-600 rounded-lg border-2 border-gray-400 focus:ring-emerald-500 cursor-pointer">
+                        <div>
+                            <span class="block text-base font-black tracking-wide text-gray-900 dark:text-white leading-tight">REPARADO</span>
+                            <span class="block text-[11px] text-gray-500 dark:text-gray-400">Marca esta casilla cuando el equipo esté reparado y listo (autorrellena la fecha de reparación de hoy si está vacía)</span>
+                        </div>
+                    </label>
                 </div>
 
                 <!-- Fila 6: Adjuntar Parte Escaneado y Reconocimiento IA -->

@@ -153,6 +153,22 @@
                 return matchSearch && matchCat;
             });
 
+            const sortOrder = document.getElementById('contactSortOrder')?.value || 'name_asc';
+            if (sortOrder === 'recent') {
+                filtered.reverse();
+            } else {
+                filtered.sort((a, b) => {
+                    if (sortOrder === 'company_asc') {
+                        const compA = (a.company || a.name || '').trim();
+                        const compB = (b.company || b.name || '').trim();
+                        const cmp = compA.localeCompare(compB, 'es', { sensitivity: 'base' });
+                        return cmp !== 0 ? cmp : (a.name || '').trim().localeCompare((b.name || '').trim(), 'es', { sensitivity: 'base' });
+                    }
+                    const cmp = (a.name || '').trim().localeCompare((b.name || '').trim(), 'es', { sensitivity: 'base' });
+                    return sortOrder === 'name_desc' ? -cmp : cmp;
+                });
+            }
+
             countLabel.textContent = filtered.length;
             const footerEl = document.getElementById('contactsPaginationFooter');
 

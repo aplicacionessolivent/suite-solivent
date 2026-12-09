@@ -629,6 +629,7 @@
                         descRep: '',
                         usedPieces,
                         observaciones: '',
+                        reparado: false,
                         hasScan: false,
                         scanName: '',
                         createdAt: new Date().toISOString()
@@ -686,6 +687,7 @@
                             <div class="flex flex-wrap items-center gap-2">
                                 <span class="px-2.5 py-0.5 bg-brand-100 dark:bg-brand-900/40 text-brand-700 dark:text-brand-300 font-mono font-bold text-xs rounded-lg">Parte Nº ${escapeHtml(p.numParte)}</span>
                                 ${p.equipo ? `<span class="px-2 py-0.5 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 font-semibold text-xs rounded-lg">Equipo: ${escapeHtml(p.equipo)}</span>` : ''}
+                                ${p.reparado ? '<span class="px-2.5 py-0.5 bg-emerald-600 text-white text-[11px] font-extrabold rounded-full shadow-xs"><i class="fa-solid fa-circle-check mr-1"></i>REPARADO</span>' : ''}
                                 ${isCompleted
                                     ? '<span class="px-2 py-0.5 bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300 text-[11px] font-bold rounded-full">Cumplimentado</span>'
                                     : '<span class="px-2 py-0.5 bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300 text-[11px] font-bold rounded-full">Pendiente taller</span>'}
@@ -742,6 +744,11 @@
             document.getElementById('arborFechaRep').value = parte.fechaRep || '';
             document.getElementById('arborDescRep').value = parte.descRep || '';
             document.getElementById('arborObservaciones').value = parte.observaciones || '';
+            const repChk = document.getElementById('arborReparado');
+            if (repChk) {
+                repChk.checked = Boolean(parte.reparado);
+                updateArborReparadoBoxStyle(Boolean(parte.reparado));
+            }
             document.getElementById('arborPieceFilterInput').value = '';
 
             currentArborModalPiecesState = JSON.parse(JSON.stringify(parte.usedPieces || {}));
@@ -827,6 +834,30 @@
             }
         }
 
+        function updateArborReparadoBoxStyle(isReparado) {
+            const box = document.getElementById('arborReparadoBox');
+            if (!box) return;
+            if (isReparado) {
+                box.className = 'p-3.5 rounded-xl border-2 border-emerald-500 bg-emerald-50 dark:bg-emerald-900/30 transition-colors flex items-center justify-between gap-3';
+            } else {
+                box.className = 'p-3.5 rounded-xl border-2 border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-700/40 transition-colors flex items-center justify-between gap-3';
+            }
+        }
+
+        function onToggleArborReparado(checked) {
+            updateArborReparadoBoxStyle(checked);
+            if (checked) {
+                const fechaInp = document.getElementById('arborFechaRep');
+                if (fechaInp && !fechaInp.value) {
+                    const now = new Date();
+                    const yyyy = now.getFullYear();
+                    const mm = String(now.getMonth() + 1).padStart(2, '0');
+                    const dd = String(now.getDate()).padStart(2, '0');
+                    fechaInp.value = `${yyyy}-${mm}-${dd}`;
+                }
+            }
+        }
+
         function collectArborParteFormData() {
             const id = document.getElementById('arborEditId').value;
             const list = getArborPartes();
@@ -841,6 +872,7 @@
             list[idx].descRep = document.getElementById('arborDescRep').value.trim();
             list[idx].usedPieces = JSON.parse(JSON.stringify(currentArborModalPiecesState));
             list[idx].observaciones = document.getElementById('arborObservaciones').value.trim();
+            list[idx].reparado = Boolean(document.getElementById('arborReparado')?.checked);
 
             saveArborPartes(list);
             return list[idx];
@@ -1235,7 +1267,7 @@
 
                 // Bloque 4: Observaciones al final de la página
                 curY -= 12;
-                const obsH = Math.max(78, curY - margin - 38);
+                const obsH = Math.max(58, curY - margin - 64);
                 curY -= obsH;
 
                 techPage.drawRectangle({
@@ -1282,6 +1314,73 @@
                         });
                     }
                 }
+
+                // Casilla grande REPARADO para marcar con bolígrafo (o marcada si ya está reparado)
+                const repBoxY = margin + 8;
+                const repChkSize = 18;
+                techPage.drawRectangle({
+                    x: margin,
+                    y: repBoxY,
+                    width: 150,
+                    height: 28,
+                    color: parte.reparado ? rgb(0.92, 0.99, 0.95) : rgb(0.98, 0.99, 1.0),
+                    borderColor: parte.reparado ? rgb(0.06, 0.65, 0.42) : rgb(0.45, 0.5, 0.58),
+                    borderWidth: 1.2
+                });
+                techPage.drawRectangle({
+                    x: margin + 10,
+                    y: repBoxY + 5,
+                    width: repChkSize,
+                    height: repChkSize,
+                    color: rgb(1, 1, 1),
+                    borderColor: rgb(0.15, 0.2, 0.25),
+                    borderWidth: 1.5
+                });
+                if (parte.reparado) {
+                    techPage.drawText('X', {
+                        x: margin + 14.5,
+                        y: repBoxY + 9,
+                        size: 13,
+                        font: fontBold,
+                        color: rgb(0.06, 0.65, 0.42)
+                    });
+                }
+                techPage.drawText('REPARADO', {
+                    x: margin + 36,
+                    y: repBoxY + 9.5,
+                    size: 12.5,
+                    font: fontBold,
+                    color: rgb(0.1, 0.15, 0.22)
+                });
+
+                // Casilla grande REPARADO para marcar con bolígrafo
+                const repBoxY = margin + 8;
+                const repChkSize = 18;
+                techPage.drawRectangle({
+                    x: margin,
+                    y: repBoxY,
+                    width: 150,
+                    height: 28,
+                    color: rgb(0.98, 0.99, 1.0),
+                    borderColor: rgb(0.45, 0.5, 0.58),
+                    borderWidth: 1.2
+                });
+                techPage.drawRectangle({
+                    x: margin + 10,
+                    y: repBoxY + 5,
+                    width: repChkSize,
+                    height: repChkSize,
+                    color: rgb(1, 1, 1),
+                    borderColor: rgb(0.15, 0.2, 0.25),
+                    borderWidth: 1.5
+                });
+                techPage.drawText('REPARADO', {
+                    x: margin + 36,
+                    y: repBoxY + 9.5,
+                    size: 12.5,
+                    font: fontBold,
+                    color: rgb(0.1, 0.15, 0.22)
+                });
 
                 // Pie de firma del técnico
                 techPage.drawText('Firma del Técnico:', { x: pageW - margin - 170, y: margin + 18, size: 8, font: fontBold, color: rgb(0.35, 0.4, 0.45) });
@@ -1453,7 +1552,7 @@
 
                 // Bloque 4: Observaciones
                 curY -= 12;
-                const obsH = Math.max(78, curY - margin - 38);
+                const obsH = Math.max(58, curY - margin - 64);
                 curY -= obsH;
                 techPage.drawRectangle({
                     x: margin,
@@ -2591,42 +2690,87 @@
             return images;
         }
 
-        async function callGeminiVisionJSON(promptText, base64Images, abortSignal = null) {
+        function waitAbortableMs(ms, abortSignal = null) {
+            return new Promise((resolve, reject) => {
+                if ((typeof exportAbortFlag !== 'undefined' && exportAbortFlag) || (abortSignal && abortSignal.aborted)) {
+                    reject(new Error('EXPORT_CANCELLED'));
+                    return;
+                }
+                let checkInterval = null;
+                const onAbort = () => {
+                    clearTimeout(timer);
+                    if (checkInterval) clearInterval(checkInterval);
+                    reject(new Error('EXPORT_CANCELLED'));
+                };
+                const timer = setTimeout(() => {
+                    if (checkInterval) clearInterval(checkInterval);
+                    if (abortSignal) abortSignal.removeEventListener('abort', onAbort);
+                    resolve();
+                }, ms);
+                if (abortSignal) {
+                    abortSignal.addEventListener('abort', onAbort, { once: true });
+                }
+                checkInterval = setInterval(() => {
+                    if (typeof exportAbortFlag !== 'undefined' && exportAbortFlag) {
+                        clearTimeout(timer);
+                        clearInterval(checkInterval);
+                        if (abortSignal) abortSignal.removeEventListener('abort', onAbort);
+                        reject(new Error('EXPORT_CANCELLED'));
+                    }
+                }, 250);
+            });
+        }
+
+        async function callGeminiVisionJSON(promptText, base64Images, abortSignal = null, onRetryStatus = null) {
             const apiKey = (localStorage.getItem('solivent_gemini_api_key') || '').trim();
             if (!apiKey) {
                 openGeminiConfigModal();
                 throw new Error('Falta configurar la API Key de Gemini.');
             }
 
-
             const parts = [{ text: promptText }];
             base64Images.forEach(img => {
                 parts.push({ inline_data: { mime_type: img.mimeType, data: img.data } });
             });
 
-            let response;
-            try {
-                const fetchOpts = {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'x-goog-api-key': apiKey
-                    },
-                    body: JSON.stringify({
-                        contents: [{ parts }],
-                        generationConfig: { response_mime_type: 'application/json' }
-                    })
-                };
-                if (abortSignal) fetchOpts.signal = abortSignal;
-                response = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent', fetchOpts);
-            } catch (netErr) {
-                if (netErr && netErr.name === 'AbortError') {
-                    throw new Error(exportAbortFlag ? 'EXPORT_CANCELLED' : 'La conexión con Gemini fue interrumpida.');
-                }
-                throw new Error('No se pudo conectar con Google Gemini desde este navegador (posible bloqueo de firewall/proxy en Terminal Server o falta de internet).');
-            }
+            const maxAttempts = 4; // 1 intento inicial + hasta 3 reintentos con espera progresiva
+            const retryDelaysSec = [4, 8, 15];
+            let lastError = null;
 
-            if (!response.ok) {
+            for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+                if ((typeof exportAbortFlag !== 'undefined' && exportAbortFlag) || (abortSignal && abortSignal.aborted)) {
+                    throw new Error('EXPORT_CANCELLED');
+                }
+
+                let response;
+                try {
+                    const fetchOpts = {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'x-goog-api-key': apiKey
+                        },
+                        body: JSON.stringify({
+                            contents: [{ parts }],
+                            generationConfig: { response_mime_type: 'application/json' }
+                        })
+                    };
+                    if (abortSignal) fetchOpts.signal = abortSignal;
+                    response = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent', fetchOpts);
+                } catch (netErr) {
+                    if ((netErr && netErr.name === 'AbortError') || (typeof exportAbortFlag !== 'undefined' && exportAbortFlag)) {
+                        throw new Error((typeof exportAbortFlag !== 'undefined' && exportAbortFlag) ? 'EXPORT_CANCELLED' : 'La conexión con Gemini fue interrumpida.');
+                    }
+                    throw new Error('No se pudo conectar con Google Gemini desde este navegador (posible bloqueo de firewall/proxy en Terminal Server o falta de internet).');
+                }
+
+                if (response.ok) {
+                    const json = await response.json();
+                    const rawText = json.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
+                    const cleanJson = rawText.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
+                    return JSON.parse(cleanJson);
+                }
+
                 let detail = '';
                 try {
                     const errJson = await response.json();
@@ -2634,13 +2778,31 @@
                 } catch (e) {
                     detail = await response.text();
                 }
-                throw new Error(`Error de Google Gemini (${response.status}): ${detail}`);
+
+                const isTransientOverload = response.status === 503 || response.status === 429 || /high demand|overloaded|unavailable|quota|rate limit/i.test(detail);
+                lastError = new Error(`Error de Google Gemini (${response.status}): ${detail}`);
+
+                if (!isTransientOverload || attempt === maxAttempts) {
+                    throw lastError;
+                }
+
+                const waitSec = retryDelaysSec[attempt - 1] || 10;
+                for (let remaining = waitSec; remaining > 0; remaining--) {
+                    if ((typeof exportAbortFlag !== 'undefined' && exportAbortFlag) || (abortSignal && abortSignal.aborted)) {
+                        throw new Error('EXPORT_CANCELLED');
+                    }
+                    const statusMsg = `Alta demanda en Google. Reintento automático ${attempt}/${maxAttempts - 1} en ${remaining}s... (pulsa "Detener proceso" para cancelar)`;
+                    if (typeof onRetryStatus === 'function') {
+                        onRetryStatus(statusMsg);
+                    } else if (typeof updateExportProgress === 'function' && document.getElementById('exportProgressBox') && !document.getElementById('exportProgressBox').classList.contains('hidden')) {
+                        const lbl = document.getElementById('exportProgressText');
+                        if (lbl) lbl.innerText = statusMsg;
+                    }
+                    await waitAbortableMs(1000, abortSignal);
+                }
             }
 
-            const json = await response.json();
-            const rawText = json.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
-            const cleanJson = rawText.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
-            return JSON.parse(cleanJson);
+            throw lastError || new Error('No se recibió respuesta de Google Gemini.');
         }
 
         async function runArborHandwritingOCR() {
