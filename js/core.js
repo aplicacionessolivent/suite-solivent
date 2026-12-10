@@ -277,6 +277,7 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs
                      class="home-module-card group relative p-5 h-full ${theme.card} border rounded-2xl shadow-sm hover:shadow-md transition cursor-grab active:cursor-grabbing flex items-center gap-3.5 select-none">
                     ${m.key === 'notes' ? '<span id="homeAlertsBadge" class="hidden absolute top-3 right-3 px-2 py-0.5 bg-red-600 text-white font-bold text-xs rounded-full shadow">0</span>' : ''}
                     ${m.key === 'mail' ? '<span id="homeMailUnreadBadge" class="hidden absolute top-3 right-3 px-2 py-0.5 bg-brand-600 text-white font-bold text-xs rounded-full shadow">0</span>' : ''}
+                    ${m.key === 'facturas_compra' ? '<span id="homeFacturasPendingBadge" class="hidden absolute top-3 right-3 px-2 py-0.5 bg-amber-600 text-white font-bold text-xs rounded-full shadow">0</span>' : ''}
                     ${m.key === 'mantenimiento' ? (() => {
                         const mAl = typeof mntGetContractAlerts === 'function' ? mntGetContractAlerts() : [];
                         if (!mAl.length) return '';
@@ -314,6 +315,7 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs
 
             initHomeModulesDragAndDrop();
             renderHomeAlerts();
+            if (typeof updateHomePendingFacturasBanner === 'function') updateHomePendingFacturasBanner();
         }
 
         function handleHomeModuleClick(key) {

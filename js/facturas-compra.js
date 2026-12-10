@@ -1,9 +1,23 @@
-// MÓDULO: FACTURAS DE COMPRA (CARPETA COMPARTIDA EN SERVIDOR + VISOR PDF PARA REVISORES)
+// =========================================================================
+// MÓDULO: FACTURAS DE COMPRA (CIRCUITO SECUENCIAL DE REVISIÓN + VISOR PDF)
 // =========================================================================
 const FC_STORAGE_KEY = 'solivent_facturas_compra_v1';
 const FC_DELETED_KEY = 'solivent_facturas_compra_deleted_v1';
+const FC_USERS_KEY = 'solivent_fc_users_v1';
+const FC_DEFAULT_ROUTE_KEY = 'solivent_fc_default_route_v1';
+const FC_ACTIVE_USER_KEY = 'solivent_fc_active_user_v1';
 const FC_MASTER_FILENAME = 'facturas_compra_maestro.json';
 const FC_DOCS_SUBFOLDER = 'PDFs';
+
+const FC_INITIAL_USERS = [
+    { id: 'fc_u_eva', name: 'Eva', role: 'revisor' },
+    { id: 'fc_u_jesus', name: 'Jesús', role: 'revisor' },
+    { id: 'fc_u_jaume', name: 'Jaume', role: 'revisor' },
+    { id: 'fc_u_toni', name: 'Toni', role: 'revisor' },
+    { id: 'fc_u_salud', name: 'Salud', role: 'finalizador' }
+];
+
+const FC_INITIAL_ROUTE_IDS = ['fc_u_eva', 'fc_u_jesus', 'fc_u_jaume', 'fc_u_toni', 'fc_u_salud'];
 
 let fcRootDirHandle = null;
 let fcCurrentPage = 1;
@@ -11,13 +25,164 @@ let fcPageSize = 15;
 let fcSortDesc = true;
 let activeFcViewInvoiceId = null;
 let activeFcViewPdfUrl = null;
+let fcRouteEditorTargetInvoiceId = null;
+let fcRouteEditorTempIds = [];
 
+// --- USUARIOS, ROLES Y RUTA POR DEFECTO ---
+function getFcUsersList() {
+    try {
+        const raw = localStorage.getItem(FC_USERS_KEY);
+        if (raw) {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        }
+    } catch (e) {}
+    localStorage.setItem(FC_USERS_KEY, JSON.stringify(FC_INITIAL_USERS));
+    return FC_INITIAL_USERS.map(u => ({ ...u }));
+}
+
+function saveFcUsersList(users) {
+    const clean = (users || []).filter(u => u && u.id && u.name);
+    localStorage.setItem(FC_USERS_KEY, JSON.stringify(clean));
+    if (typeof mirrorCollectionToIDB === 'function') mirrorCollectionToIDB(FC_USERS_KEY, clean);
+}
+
+function getFcDefaultRouteIds() {
+    const users = getFcUsersList();
+    const validIds = new Set(users.map(u => u.id));
+    try {
+        const raw = localStorage.getItem(FC_DEFAULT_ROUTE_KEY);
+        if (raw) {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed) && parsed.length > 0) {
+                const filtered = parsed.filter(id => validIds.has(id));
+                if (filtered.length > 0) return filtered;
+            }
+        }
+    } catch (e) {}
+    const fallback = FC_INITIAL_ROUTE_IDS.filter(id => validIds.has(id));
+    return fallback.length ? fallback : users.map(u => u.id);
+}
+
+function saveFcDefaultRouteIds(routeIds) {
+    localStorage.setItem(FC_DEFAULT_ROUTE_KEY, JSON.stringify(routeIds || []));
+    if (typeof mirrorCollectionToIDB === 'function') mirrorCollectionToIDB(FC_DEFAULT_ROUTE_KEY, routeIds || []);
+}
+
+function getFcActiveUserId() {
+    const users = getFcUsersList();
+    const saved = localStorage.getItem(FC_ACTIVE_USER_KEY);
+    if (saved && users.some(u => u.id === saved)) return saved;
+    const firstId = users[0] ? users[0].id : 'fc_u_eva';
+    localStorage.setItem(FC_ACTIVE_USER_KEY, firstId);
+    return firstId;
+}
+
+function setFcActiveUser(userId) {
+    localStorage.setItem(FC_ACTIVE_USER_KEY, userId);
+    renderFcActiveUserSelector();
+    renderFacturasCompra();
+    updateHomePendingFacturasBanner();
+    if (activeFcViewInvoiceId && !document.getElementById('fcPdfViewerModal')?.classList.contains('hidden')) {
+        renderFcViewerWorkflowPanel(activeFcViewInvoiceId);
+    }
+}
+
+function getFcUserById(userId) {
+    return getFcUsersList().find(u => u.id === userId) || null;
+}
+
+function renderFcActiveUserSelector() {
+    const sel = document.getElementById('fcActiveUserSelect');
+    const badge = document.getElementById('fcActiveUserRoleBadge');
+    if (!sel) return;
+    const users = getFcUsersList();
+    const activeId = getFcActiveUserId();
+    sel.innerHTML = users.map(u => `<option value="${escapeHtml(u.id)}" ${u.id === activeId ? 'selected' : ''}>${escapeHtml(u.name)}</option>`).join('');
+    const current = users.find(u => u.id === activeId);
+    if (badge && current) {
+        if (current.role === 'finalizador') {
+            badge.className = 'text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-purple-100 text-purple-800 dark:bg-purple-900/40 dark:text-purple-300';
+            badge.innerText = 'Finalizador (Contabilidad)';
+        } else {
+            badge.className = 'text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300';
+            badge.innerText = 'Revisor en cadena';
+        }
+    }
+}
+
+// --- NORMALIZACIÓN DEL CIRCUITO EN CADA FACTURA ---
+function normalizeInvoiceWorkflow(inv) {
+    if (!inv) return inv;
+    if (!Array.isArray(inv.routeUserIds) || inv.routeUserIds.length === 0) {
+        inv.routeUserIds = [...getFcDefaultRouteIds()];
+    }
+    if (typeof inv.currentStepIndex !== 'number') {
+        inv.currentStepIndex = 0;
+    }
+    if (!inv.workflowStatus) {
+        inv.workflowStatus = inv.currentStepIndex >= inv.routeUserIds.length ? 'cerrada' : 'en_revision';
+    }
+    if (!Array.isArray(inv.history)) {
+        inv.history = [];
+    }
+    return inv;
+}
+
+function getInvoiceActiveUserId(inv) {
+    normalizeInvoiceWorkflow(inv);
+    if (inv.workflowStatus === 'cerrada') return null;
+    if (inv.currentStepIndex < 0 || inv.currentStepIndex >= inv.routeUserIds.length) return null;
+    return inv.routeUserIds[inv.currentStepIndex];
+}
+
+function hasInvoiceIncidents(inv) {
+    return Array.isArray(inv.history) && inv.history.some(h => h.action === 'incidencia');
+}
+
+// --- AVISO EN INICIO (SOLO PARA EL USUARIO CON TURNO ACTIVO) ---
+function getPendingFacturasForUser(userId) {
+    if (!userId) return [];
+    return getFacturasCompraList().filter(inv => getInvoiceActiveUserId(inv) === userId);
+}
+
+function updateHomePendingFacturasBanner() {
+    const banner = document.getElementById('homePendingFacturasBanner');
+    const titleEl = document.getElementById('homePendingFacturasTitle');
+    const chipEl = document.getElementById('homePendingFacturasUserChip');
+    const gridBadge = document.getElementById('homeFacturasPendingBadge');
+
+    const activeUserId = getFcActiveUserId();
+    const activeUser = getFcUserById(activeUserId);
+    const pending = getPendingFacturasForUser(activeUserId);
+    const count = pending.length;
+
+    if (banner) {
+        if (count > 0 && activeUser) {
+            banner.classList.remove('hidden');
+            if (titleEl) titleEl.innerText = `Facturas pendientes de validar (${count})`;
+            if (chipEl) chipEl.innerText = `Turno de ${activeUser.name}`;
+        } else {
+            banner.classList.add('hidden');
+        }
+    }
+    if (gridBadge) {
+        if (count > 0) {
+            gridBadge.innerText = String(count);
+            gridBadge.classList.remove('hidden');
+        } else {
+            gridBadge.classList.add('hidden');
+        }
+    }
+}
+
+// --- ALMACENAMIENTO LOCAL E INDEXEDDB ---
 function getFacturasCompraList() {
     try {
         const raw = localStorage.getItem(FC_STORAGE_KEY);
         const delSet = new Set(getDeletedFacturasCompraIds());
         const arr = raw ? JSON.parse(raw) : [];
-        return Array.isArray(arr) ? arr.filter(x => x && !delSet.has(x.id)) : [];
+        return Array.isArray(arr) ? arr.filter(x => x && !delSet.has(x.id)).map(normalizeInvoiceWorkflow) : [];
     } catch (e) {
         return [];
     }
@@ -25,10 +190,11 @@ function getFacturasCompraList() {
 
 function saveFacturasCompraLocal(list) {
     const delSet = new Set(getDeletedFacturasCompraIds());
-    const clean = (list || []).filter(x => x && !delSet.has(x.id));
+    const clean = (list || []).filter(x => x && !delSet.has(x.id)).map(normalizeInvoiceWorkflow);
     localStorage.setItem(FC_STORAGE_KEY, JSON.stringify(clean));
     if (typeof mirrorCollectionToIDB === 'function') mirrorCollectionToIDB(FC_STORAGE_KEY, clean);
     if (typeof triggerSilentFolderMirrorBackup === 'function') triggerSilentFolderMirrorBackup();
+    updateHomePendingFacturasBanner();
 }
 
 function getDeletedFacturasCompraIds() {
@@ -46,7 +212,6 @@ function saveDeletedFacturasCompraIds(ids) {
     if (typeof mirrorCollectionToIDB === 'function') mirrorCollectionToIDB(FC_DELETED_KEY, unique);
 }
 
-// --- CONEXIÓN CARPETA COMPARTIDA EN SERVIDOR (File System Access API) ---
 async function saveFcDirHandleToIDB(handle) {
     try {
         const db = await openPartesDB();
@@ -104,6 +269,7 @@ async function deleteFcPdfFallbackIDB(fcId) {
     } catch (e) {}
 }
 
+// --- CARPETA SERVIDOR Y SINCRONIZACIÓN ---
 function updateFcServerStatusUI(connected, folderName = '') {
     const banner = document.getElementById('fcServerBanner');
     const iconBox = document.getElementById('fcServerStatusIcon');
@@ -115,28 +281,20 @@ function updateFcServerStatusUI(connected, folderName = '') {
     if (!iconBox || !badge) return;
 
     if (connected) {
-        if (banner) {
-            banner.className = 'bg-white dark:bg-gray-800 p-4 rounded-2xl border border-emerald-200 dark:border-emerald-800 shadow-sm flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3';
-        }
+        if (banner) banner.className = 'bg-white dark:bg-gray-800 p-4 rounded-2xl border border-emerald-200 dark:border-emerald-800 shadow-sm flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3';
         iconBox.className = 'w-10 h-10 rounded-xl bg-emerald-100 dark:bg-emerald-900/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center text-lg flex-shrink-0';
         badge.className = 'text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300';
         badge.innerText = `Conectada (${folderName || 'Facturas Compra'})`;
-        if (linkBtn) {
-            linkBtn.className = 'px-3.5 py-2 bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-200 border border-gray-300 dark:border-gray-600 rounded-xl text-xs font-bold transition flex items-center gap-1.5';
-        }
+        if (linkBtn) linkBtn.className = 'px-3.5 py-2 bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-200 border border-gray-300 dark:border-gray-600 rounded-xl text-xs font-bold transition flex items-center gap-1.5';
         if (btnText) btnText.innerText = 'Cambiar Carpeta';
         if (syncBtn) syncBtn.classList.remove('hidden');
         if (scanBtn) scanBtn.classList.remove('hidden');
     } else {
-        if (banner) {
-            banner.className = 'bg-amber-50/80 dark:bg-amber-950/25 p-4 rounded-2xl border border-amber-300 dark:border-amber-800 shadow-sm flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3';
-        }
+        if (banner) banner.className = 'bg-amber-50/80 dark:bg-amber-950/25 p-4 rounded-2xl border border-amber-300 dark:border-amber-800 shadow-sm flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3';
         iconBox.className = 'w-10 h-10 rounded-xl bg-amber-100 dark:bg-amber-900/50 text-amber-600 dark:text-amber-400 flex items-center justify-center text-lg flex-shrink-0';
         badge.className = 'text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-600 text-white';
         badge.innerText = fcRootDirHandle ? 'Reconectar carpeta servidor' : 'Sin carpeta servidor vinculada';
-        if (linkBtn) {
-            linkBtn.className = 'px-4 py-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold transition shadow-sm flex items-center gap-2';
-        }
+        if (linkBtn) linkBtn.className = 'px-4 py-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold transition shadow-sm flex items-center gap-2';
         if (btnText) btnText.innerText = fcRootDirHandle ? 'Reconectar Carpeta' : 'Vincular Carpeta Servidor';
         if (syncBtn) syncBtn.classList.add('hidden');
         if (scanBtn) scanBtn.classList.add('hidden');
@@ -144,9 +302,7 @@ function updateFcServerStatusUI(connected, folderName = '') {
 }
 
 async function ensureFcFolderPermission(requestInteractive = false) {
-    if (!fcRootDirHandle) {
-        fcRootDirHandle = await loadFcDirHandleFromIDB();
-    }
+    if (!fcRootDirHandle) fcRootDirHandle = await loadFcDirHandleFromIDB();
     if (!fcRootDirHandle) {
         updateFcServerStatusUI(false);
         return false;
@@ -192,10 +348,7 @@ async function connectFacturasCompraFolder() {
 }
 
 function sanitizeFcFileName(rawName) {
-    return String(rawName || 'factura.pdf')
-        .replace(/[<>:"/\\|?*]+/g, '_')
-        .replace(/\s+/g, ' ')
-        .trim();
+    return String(rawName || 'factura.pdf').replace(/[<>:"/\|?*]+/g, '_').replace(/\s+/g, ' ').trim();
 }
 
 function formatFcBytesSize(bytes) {
@@ -208,6 +361,11 @@ function formatFcBytesSize(bytes) {
 function getFcYearFolderName(dateStr) {
     const m = String(dateStr || '').match(/^(\d{4})-/);
     return m ? m[1] : String(new Date().getFullYear());
+}
+
+function formatFcTimestamp(dateObj = new Date()) {
+    const pad = n => String(n).padStart(2, '0');
+    return `${dateObj.getFullYear()}-${pad(dateObj.getMonth() + 1)}-${pad(dateObj.getDate())} ${pad(dateObj.getHours())}:${pad(dateObj.getMinutes())}:${pad(dateObj.getSeconds())}`;
 }
 
 async function storePdfInFcServerFolder(invId, uploadDate, fileBlob, origFileName) {
@@ -236,7 +394,6 @@ async function storePdfInFcServerFolder(invId, uploadDate, fileBlob, origFileNam
 
 async function loadPdfBlobForInvoice(invObj) {
     if (!invObj) return null;
-
     if (invObj.pdfFileName && await ensureFcFolderPermission(false)) {
         const yearFolder = invObj.pdfYearFolder || getFcYearFolderName(invObj.uploadDate);
         try {
@@ -256,11 +413,8 @@ async function loadPdfBlobForInvoice(invObj) {
             } catch (e2) {}
         }
     }
-
     const cached = await getFcPdfFallbackIDB(invObj.id);
-    if (cached && cached.blob) return cached.blob;
-
-    return null;
+    return (cached && cached.blob) ? cached.blob : null;
 }
 
 async function removePdfFromFcServerFolder(invObj) {
@@ -280,15 +434,15 @@ async function removePdfFromFcServerFolder(invObj) {
 function mergeFacturasCompraArrays(localList, remoteList, deletedSet) {
     const map = new Map();
     (remoteList || []).forEach(r => {
-        if (r && r.id && !deletedSet.has(r.id)) map.set(r.id, r);
+        if (r && r.id && !deletedSet.has(r.id)) map.set(r.id, normalizeInvoiceWorkflow(r));
     });
     (localList || []).forEach(l => {
         if (!l || !l.id || deletedSet.has(l.id)) return;
         if (!map.has(l.id)) {
-            map.set(l.id, l);
+            map.set(l.id, normalizeInvoiceWorkflow(l));
         } else {
             const r = map.get(l.id);
-            map.set(l.id, (l.updatedAt || 0) >= (r.updatedAt || 0) ? { ...l } : { ...r });
+            map.set(l.id, normalizeInvoiceWorkflow((l.updatedAt || 0) >= (r.updatedAt || 0) ? { ...l } : { ...r }));
         }
     });
     return Array.from(map.values()).sort((a, b) => ((b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0)));
@@ -307,6 +461,8 @@ async function syncFacturasCompraWithServer(notify = false) {
             const parsed = JSON.parse(await file.text());
             if (Array.isArray(parsed.facturas)) remoteList = parsed.facturas;
             if (Array.isArray(parsed.deletedIds)) remoteDeletedIds = parsed.deletedIds;
+            if (Array.isArray(parsed.users) && parsed.users.length) saveFcUsersList(parsed.users);
+            if (Array.isArray(parsed.defaultRouteIds) && parsed.defaultRouteIds.length) saveFcDefaultRouteIds(parsed.defaultRouteIds);
         } catch (notFoundErr) {}
 
         const mergedDeleted = Array.from(new Set([...getDeletedFacturasCompraIds(), ...remoteDeletedIds]));
@@ -321,11 +477,14 @@ async function syncFacturasCompraWithServer(notify = false) {
         await writable.write(JSON.stringify({
             app: 'Solivent_Facturas_Compra_Maestro',
             updatedAt: new Date().toISOString(),
+            users: getFcUsersList(),
+            defaultRouteIds: getFcDefaultRouteIds(),
             deletedIds: mergedDeleted,
             facturas: mergedList
         }, null, 2));
         await writable.close();
 
+        renderFcActiveUserSelector();
         renderFacturasCompra();
         if (notify) showToast('Facturas de Compra sincronizadas con la carpeta del servidor');
         return true;
@@ -342,7 +501,7 @@ async function scanFcServerPhysicalPdfs(notify = true) {
         const list = getFacturasCompraList();
         const existingKeys = new Set(list.map(x => `${x.pdfYearFolder || ''}/${(x.pdfFileName || '').toLowerCase()}`));
         const added = [];
-        const now = Date.now();
+        const defaultRoute = getFcDefaultRouteIds();
 
         const docsDir = await fcRootDirHandle.getDirectoryHandle(FC_DOCS_SUBFOLDER, { create: true });
         for await (const [yrName, yrHandle] of docsDir.entries()) {
@@ -353,12 +512,14 @@ async function scanFcServerPhysicalPdfs(notify = true) {
                 if (existingKeys.has(key)) continue;
 
                 const file = await fHandle.getFile();
-                const ts = file.lastModified || now;
-                const ymd = new Date(ts).toISOString().slice(0, 10);
+                const ts = file.lastModified || Date.now();
+                const dObj = new Date(ts);
+                const ymd = dObj.toISOString().slice(0, 10);
+                const fullStamp = formatFcTimestamp(dObj);
                 const id = 'fc_' + ts + '_' + Math.random().toString(36).substr(2, 6);
                 await saveFcPdfFallbackIDB(id, fName, file);
 
-                added.push({
+                added.push(normalizeInvoiceWorkflow({
                     id,
                     title: fName.replace(/\.pdf$/i, ''),
                     pdfFileName: fName,
@@ -366,37 +527,49 @@ async function scanFcServerPhysicalPdfs(notify = true) {
                     pdfYearFolder: yrName,
                     sizeStr: formatFcBytesSize(file.size),
                     uploadDate: ymd,
-                    notes: '',
+                    uploadedAtStr: fullStamp,
+                    routeUserIds: [...defaultRoute],
+                    currentStepIndex: 0,
+                    workflowStatus: 'en_revision',
+                    history: [{
+                        at: fullStamp,
+                        userId: getFcActiveUserId(),
+                        userName: getFcUserById(getFcActiveUserId())?.name || 'Sistema',
+                        action: 'alta',
+                        comment: 'PDF detectado e incorporado desde carpeta del servidor'
+                    }],
                     savedInServer: true,
                     createdAt: ts,
                     updatedAt: ts
-                });
+                }));
             }
         }
 
         if (added.length === 0) {
-            if (notify) showToast('No se encontraron PDFs nuevos sin registrar en la carpeta');
+            if (notify) showToast('No se encontraron PDFs nuevos sin registrar');
             return;
         }
 
         saveFacturasCompraLocal([...added, ...list]);
         renderFacturasCompra();
         await syncFacturasCompraWithServer(false);
-        if (notify) showToast(`${added.length} PDF(s) detectados e incorporados`);
+        if (notify) showToast(`${added.length} PDF(s) incorporados al circuito`);
     } catch (err) {
         console.error(err);
         if (notify) showToast('No se pudo explorar la carpeta del servidor');
     }
 }
 
-// --- INICIALIZACIÓN Y SUBIDA DE PDFs ---
+// --- INICIALIZACIÓN Y ALTA RÁPIDA EN PDF ---
 async function initFacturasCompraModule() {
+    renderFcActiveUserSelector();
     setupFcDropZone();
     const connected = await ensureFcFolderPermission(false);
     if (connected) {
         await syncFacturasCompraWithServer(false);
     }
     renderFacturasCompra();
+    updateHomePendingFacturasBanner();
 }
 
 function setupFcDropZone() {
@@ -420,20 +593,15 @@ function setupFcDropZone() {
         });
         dz.addEventListener('drop', async e => {
             const files = Array.from(e.dataTransfer?.files || []).filter(f => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf'));
-            if (files.length > 0) {
-                await handleFacturasPdfUpload(files);
-            } else {
-                showToast('Suelta archivos PDF válidos');
-            }
+            if (files.length > 0) await handleFacturasPdfUpload(files);
+            else showToast('Suelta archivos PDF válidos');
         });
     }
     if (inp && !inp.dataset.bound) {
         inp.dataset.bound = '1';
         inp.addEventListener('change', async e => {
             const files = Array.from(e.target?.files || []).filter(f => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf'));
-            if (files.length > 0) {
-                await handleFacturasPdfUpload(files);
-            }
+            if (files.length > 0) await handleFacturasPdfUpload(files);
             inp.value = '';
         });
     }
@@ -442,16 +610,20 @@ function setupFcDropZone() {
 async function handleFacturasPdfUpload(filesList) {
     if (!filesList || !filesList.length) return;
 
-    const todayYmd = new Date().toISOString().slice(0, 10);
     const list = getFacturasCompraList();
     const addedRecords = [];
+    const defaultRoute = getFcDefaultRouteIds();
+    const uploader = getFcUserById(getFcActiveUserId());
 
     for (const file of filesList) {
-        const now = Date.now();
+        const nowObj = new Date();
+        const now = nowObj.getTime();
+        const todayYmd = nowObj.toISOString().slice(0, 10);
+        const fullStamp = formatFcTimestamp(nowObj);
         const id = 'fc_' + now + '_' + Math.random().toString(36).substr(2, 6);
         const stored = await storePdfInFcServerFolder(id, todayYmd, file, file.name);
 
-        addedRecords.push({
+        addedRecords.push(normalizeInvoiceWorkflow({
             id,
             title: file.name.replace(/\.pdf$/i, ''),
             pdfFileName: stored.storedFileName,
@@ -459,11 +631,21 @@ async function handleFacturasPdfUpload(filesList) {
             pdfYearFolder: stored.yearFolder,
             sizeStr: formatFcBytesSize(file.size),
             uploadDate: todayYmd,
-            notes: '',
+            uploadedAtStr: fullStamp,
+            routeUserIds: [...defaultRoute],
+            currentStepIndex: 0,
+            workflowStatus: 'en_revision',
+            history: [{
+                at: fullStamp,
+                userId: uploader ? uploader.id : '',
+                userName: uploader ? uploader.name : 'Usuario',
+                action: 'alta',
+                comment: 'Alta rápida en PDF · Circuito iniciado'
+            }],
             savedInServer: stored.savedInServer,
             createdAt: now,
             updatedAt: now
-        });
+        }));
     }
 
     saveFacturasCompraLocal([...addedRecords, ...list]);
@@ -473,33 +655,7 @@ async function handleFacturasPdfUpload(filesList) {
     if (await ensureFcFolderPermission(false)) {
         await syncFacturasCompraWithServer(false);
     }
-
-    const savedInServerCount = addedRecords.filter(r => r.savedInServer).length;
-    if (savedInServerCount > 0) {
-        showToast(`${addedRecords.length} factura(s) PDF guardada(s) en la carpeta del servidor`);
-    } else {
-        showToast(`${addedRecords.length} PDF(s) añadidos (vincula la carpeta del servidor para guardarlos en red)`);
-    }
-}
-
-function editFacturaCompraNote(fcId) {
-    const list = getFacturasCompraList();
-    const inv = list.find(x => x.id === fcId);
-    if (!inv) return;
-
-    const newTitle = prompt('Nombre / referencia visible de la factura:', inv.title || inv.pdfFileName || '');
-    if (newTitle === null) return;
-    const newNote = prompt('Nota breve para los revisores (opcional):', inv.notes || '');
-    if (newNote === null) return;
-
-    inv.title = newTitle.trim() || inv.pdfFileName || 'Factura PDF';
-    inv.notes = newNote.trim();
-    inv.updatedAt = Date.now();
-
-    saveFacturasCompraLocal(list);
-    renderFacturasCompra();
-    syncFacturasCompraWithServer(false);
-    showToast('Datos de revisión actualizados');
+    showToast(`${addedRecords.length} factura(s) PDF subida(s) al circuito de revisión`);
 }
 
 async function deleteFacturaCompra(fcId) {
@@ -519,14 +675,113 @@ async function deleteFacturaCompra(fcId) {
     showToast('Factura eliminada');
 }
 
-// --- VISOR INTEGRADO DE PDF PARA REVISORES ---
+// --- ACCIONES DE VALIDACIÓN EN EL VISOR PDF ---
+function submitFcStepDecision(fcId, decisionType) {
+    const list = getFacturasCompraList();
+    const inv = list.find(x => x.id === fcId);
+    if (!inv) return;
+
+    const activeUserId = getFcActiveUserId();
+    const activeUser = getFcUserById(activeUserId);
+    const turnUserId = getInvoiceActiveUserId(inv);
+
+    if (!activeUser || turnUserId !== activeUserId) {
+        alert('No es tu turno activo en esta factura.');
+        return;
+    }
+
+    const commentInput = document.getElementById('fcViewerDecisionComment');
+    const comment = (commentInput ? commentInput.value : '').trim();
+    const stamp = formatFcTimestamp(new Date());
+
+    if (decisionType === 'validado') {
+        inv.history.push({
+            at: stamp,
+            userId: activeUser.id,
+            userName: activeUser.name,
+            action: 'validado',
+            comment: comment || 'Validado conforme'
+        });
+        inv.currentStepIndex += 1;
+        if (inv.currentStepIndex >= inv.routeUserIds.length) {
+            inv.workflowStatus = 'cerrada';
+        }
+        showToast(`Validado por ${activeUser.name}`);
+    } else if (decisionType === 'incidencia') {
+        if (!comment) {
+            alert('Introduce un comentario describiendo la incidencia antes de continuar.');
+            if (commentInput) commentInput.focus();
+            return;
+        }
+        inv.history.push({
+            at: stamp,
+            userId: activeUser.id,
+            userName: activeUser.name,
+            action: 'incidencia',
+            comment
+        });
+        inv.currentStepIndex += 1;
+        if (inv.currentStepIndex >= inv.routeUserIds.length) {
+            inv.workflowStatus = 'cerrada';
+        }
+        showToast(`Marcada con incidencia por ${activeUser.name} · Avanza al siguiente`);
+    } else if (decisionType === 'cerrado') {
+        if (activeUser.role !== 'finalizador') {
+            alert('Solo un usuario con rol Finalizador (Contabilidad) puede cerrar la factura.');
+            return;
+        }
+        inv.history.push({
+            at: stamp,
+            userId: activeUser.id,
+            userName: activeUser.name,
+            action: 'cerrado',
+            comment: comment || 'Cerrado / Aceptado por Contabilidad'
+        });
+        inv.currentStepIndex = inv.routeUserIds.length;
+        inv.workflowStatus = 'cerrada';
+        showToast('Factura cerrada y aceptada');
+    } else if (decisionType === 'devolver') {
+        if (activeUser.role !== 'finalizador') {
+            alert('Solo el Finalizador puede devolver la factura a revisión.');
+            return;
+        }
+        if (!comment) {
+            alert('Indica el motivo de devolución en el comentario.');
+            if (commentInput) commentInput.focus();
+            return;
+        }
+        const returnStepSel = document.getElementById('fcViewerReturnStepSelect');
+        const targetIdx = returnStepSel ? Math.max(0, parseInt(returnStepSel.value, 10) || 0) : 0;
+        const targetUser = getFcUserById(inv.routeUserIds[targetIdx]);
+        inv.history.push({
+            at: stamp,
+            userId: activeUser.id,
+            userName: activeUser.name,
+            action: 'devuelto',
+            comment: `Devuelto a ${targetUser ? targetUser.name : 'revisión'}: ${comment}`
+        });
+        inv.currentStepIndex = targetIdx;
+        inv.workflowStatus = 'en_revision';
+        showToast(`Factura devuelta a ${targetUser ? targetUser.name : 'revisión'}`);
+    }
+
+    inv.updatedAt = Date.now();
+    saveFacturasCompraLocal(list);
+    renderFacturasCompra();
+    renderFcViewerWorkflowPanel(fcId);
+    syncFacturasCompraWithServer(false);
+}
+
+// --- VISOR INTEGRADO DE PDF + CIRCUITO E HISTORIAL ---
 async function openFacturaPdfViewer(fcId) {
     const inv = getFacturasCompraList().find(x => x.id === fcId);
     if (!inv) return;
 
     activeFcViewInvoiceId = fcId;
     document.getElementById('fcViewerTitle').innerText = inv.title || inv.pdfFileName || 'Factura de Compra';
-    document.getElementById('fcViewerSubtitle').innerText = `Archivo: ${inv.pdfFileName || '-'} · Incorporado: ${inv.uploadDate || '-'}${inv.notes ? ' · Nota: ' + inv.notes : ''}`;
+    document.getElementById('fcViewerSubtitle').innerText = `Archivo: ${inv.pdfFileName || '-'} · Subido: ${inv.uploadedAtStr || inv.uploadDate || '-'}`;
+
+    renderFcViewerWorkflowPanel(fcId);
 
     const modal = document.getElementById('fcPdfViewerModal');
     const loadingBox = document.getElementById('fcViewerLoading');
@@ -548,9 +803,7 @@ async function openFacturaPdfViewer(fcId) {
             return;
         }
 
-        if (activeFcViewPdfUrl) {
-            URL.revokeObjectURL(activeFcViewPdfUrl);
-        }
+        if (activeFcViewPdfUrl) URL.revokeObjectURL(activeFcViewPdfUrl);
         activeFcViewPdfUrl = URL.createObjectURL(blob);
         dlLink.href = activeFcViewPdfUrl;
         dlLink.download = inv.pdfFileName || `Factura_${inv.id}.pdf`;
@@ -561,7 +814,7 @@ async function openFacturaPdfViewer(fcId) {
 
         for (let pNum = 1; pNum <= totalPages; pNum++) {
             const page = await pdfDoc.getPage(pNum);
-            const viewport = page.getViewport({ scale: 1.6 });
+            const viewport = page.getViewport({ scale: 1.5 });
             const wrapper = document.createElement('div');
             wrapper.className = 'bg-white shadow-xl rounded-lg overflow-hidden border border-gray-300 dark:border-gray-600 flex flex-col items-center';
 
@@ -587,6 +840,165 @@ async function openFacturaPdfViewer(fcId) {
         loadingBox.classList.add('hidden');
         emptyBox.classList.remove('hidden');
         showToast('Error al renderizar el PDF de la factura');
+    }
+}
+
+function renderFcViewerWorkflowPanel(fcId) {
+    const inv = getFacturasCompraList().find(x => x.id === fcId);
+    if (!inv) return;
+
+    const statusPill = document.getElementById('fcViewerStatusPill');
+    const stepsBox = document.getElementById('fcViewerRouteSteps');
+    const actionBox = document.getElementById('fcViewerActionBox');
+    const historyBox = document.getElementById('fcViewerHistoryList');
+
+    const activeUserId = getFcActiveUserId();
+    const activeUser = getFcUserById(activeUserId);
+    const turnUserId = getInvoiceActiveUserId(inv);
+    const isClosed = inv.workflowStatus === 'cerrada';
+    const hasInc = hasInvoiceIncidents(inv);
+
+    if (statusPill) {
+        if (isClosed) {
+            statusPill.className = 'text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300';
+            statusPill.innerText = 'Cerrada / Aceptada';
+        } else if (hasInc) {
+            statusPill.className = 'text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300';
+            statusPill.innerText = 'En revisión · Con incidencia';
+        } else {
+            statusPill.className = 'text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300';
+            statusPill.innerText = 'En revisión';
+        }
+    }
+
+    if (stepsBox) {
+        stepsBox.innerHTML = inv.routeUserIds.map((uid, idx) => {
+            const u = getFcUserById(uid) || { name: uid, role: 'revisor' };
+            const isCurrent = !isClosed && idx === inv.currentStepIndex;
+            const isDone = isClosed || idx < inv.currentStepIndex;
+            const lastUserEvent = [...inv.history].reverse().find(h => h.userId === uid && (h.action === 'validado' || h.action === 'incidencia' || h.action === 'cerrado'));
+
+            let iconHtml = `<span class="w-5 h-5 rounded-full bg-gray-200 dark:bg-gray-700 text-gray-500 text-[10px] font-bold flex items-center justify-center">${idx + 1}</span>`;
+            let rowClass = 'bg-gray-50 dark:bg-gray-900/40 border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300';
+
+            if (isCurrent) {
+                iconHtml = `<span class="w-5 h-5 rounded-full bg-amber-500 text-white text-[10px] font-bold flex items-center justify-center"><i class="fa-solid fa-clock"></i></span>`;
+                rowClass = 'bg-amber-50 dark:bg-amber-950/40 border-amber-400 dark:border-amber-700 text-amber-950 dark:text-amber-100 font-bold';
+            } else if (isDone) {
+                if (lastUserEvent && lastUserEvent.action === 'incidencia') {
+                    iconHtml = `<span class="w-5 h-5 rounded-full bg-amber-600 text-white text-[10px] font-bold flex items-center justify-center">⚠</span>`;
+                    rowClass = 'bg-amber-50/60 dark:bg-amber-950/20 border-amber-300 dark:border-amber-800 text-gray-800 dark:text-gray-200';
+                } else {
+                    iconHtml = `<span class="w-5 h-5 rounded-full bg-emerald-600 text-white text-[10px] font-bold flex items-center justify-center">✓</span>`;
+                    rowClass = 'bg-emerald-50/60 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-800 text-gray-800 dark:text-gray-200';
+                }
+            }
+
+            return `
+                <div class="px-2.5 py-1.5 rounded-xl border ${rowClass} flex items-center justify-between gap-2 text-xs">
+                    <div class="flex items-center gap-2 min-w-0">
+                        ${iconHtml}
+                        <span class="truncate">${escapeHtml(u.name)}</span>
+                        ${u.role === 'finalizador' ? '<span class="text-[9px] px-1.5 py-0.2 rounded bg-purple-100 dark:bg-purple-900/50 text-purple-800 dark:text-purple-200 font-bold">Contabilidad</span>' : ''}
+                    </div>
+                    <span class="text-[10px] font-bold flex-shrink-0">
+                        ${isCurrent ? 'Turno actual' : (isDone ? (lastUserEvent?.action === 'incidencia' ? '⚠ Incidencia' : '✓ Validado') : 'Pendiente')}
+                    </span>
+                </div>
+            `;
+        }).join('');
+    }
+
+    if (actionBox) {
+        if (isClosed) {
+            actionBox.innerHTML = `
+                <div class="text-xs text-emerald-700 dark:text-emerald-300 font-bold flex items-center gap-2">
+                    <i class="fa-solid fa-circle-check text-base"></i>
+                    <span>Esta factura ya está cerrada y aceptada por Contabilidad.</span>
+                </div>
+            `;
+        } else if (turnUserId === activeUserId && activeUser) {
+            if (activeUser.role === 'finalizador') {
+                const previousSteps = inv.routeUserIds
+                    .map((uid, i) => ({ uid, i, u: getFcUserById(uid) }))
+                    .filter(item => item.i < inv.currentStepIndex);
+                const returnOptions = (previousSteps.length ? previousSteps : [{ uid: inv.routeUserIds[0], i: 0, u: getFcUserById(inv.routeUserIds[0]) }])
+                    .map(item => `<option value="${item.i}">Paso ${item.i + 1}: ${escapeHtml(item.u ? item.u.name : item.uid)}</option>`)
+                    .join('');
+
+                actionBox.innerHTML = `
+                    <div class="text-xs font-black text-purple-800 dark:text-purple-200 flex items-center gap-1.5">
+                        <i class="fa-solid fa-stamp"></i>
+                        <span>Cierre Contable (${escapeHtml(activeUser.name)})</span>
+                    </div>
+                    <textarea id="fcViewerDecisionComment" rows="2" placeholder="Comentario de cierre o motivo si se devuelve a revisión..." class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl bg-white dark:bg-gray-800 text-xs focus:ring-2 focus:ring-brand-500 focus:outline-none"></textarea>
+                    <div class="flex items-center gap-2 text-xs">
+                        <label class="text-[11px] font-bold text-gray-500 whitespace-nowrap">Si devuelves, enviar a:</label>
+                        <select id="fcViewerReturnStepSelect" class="flex-1 px-2 py-1.5 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-xs font-bold">${returnOptions}</select>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <button type="button" onclick="submitFcStepDecision('${escapeJs(fcId)}', 'cerrado')" class="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition shadow-xs">
+                            ✓ Cerrado / Aceptado
+                        </button>
+                        <button type="button" onclick="submitFcStepDecision('${escapeJs(fcId)}', 'devolver')" class="px-3 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold transition shadow-xs">
+                            ↩ Devolver a revisión
+                        </button>
+                    </div>
+                `;
+            } else {
+                actionBox.innerHTML = `
+                    <div class="text-xs font-black text-brand-700 dark:text-brand-300 flex items-center gap-1.5">
+                        <i class="fa-solid fa-pen-to-square"></i>
+                        <span>Tu turno de revisión (${escapeHtml(activeUser.name)})</span>
+                    </div>
+                    <textarea id="fcViewerDecisionComment" rows="2" placeholder="Observaciones (obligatorio si marcas con incidencia)..." class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl bg-white dark:bg-gray-800 text-xs focus:ring-2 focus:ring-brand-500 focus:outline-none"></textarea>
+                    <div class="grid grid-cols-2 gap-2">
+                        <button type="button" onclick="submitFcStepDecision('${escapeJs(fcId)}', 'validado')" class="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition shadow-xs">
+                            ✓ Validado
+                        </button>
+                        <button type="button" onclick="submitFcStepDecision('${escapeJs(fcId)}', 'incidencia')" class="px-3 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold transition shadow-xs">
+                            ⚠ Con incidencia
+                        </button>
+                    </div>
+                `;
+            }
+        } else {
+            const turnUser = getFcUserById(turnUserId);
+            actionBox.innerHTML = `
+                <div class="text-xs text-gray-600 dark:text-gray-300">
+                    Turno actual asignado a <strong>${escapeHtml(turnUser ? turnUser.name : 'siguiente revisor')}</strong>. Cambia el usuario activo en la cabecera del módulo si vas a validar en su nombre.
+                </div>
+            `;
+        }
+    }
+
+    if (historyBox) {
+        const items = [...(inv.history || [])].reverse();
+        if (!items.length) {
+            historyBox.innerHTML = `<div class="text-xs text-gray-400">Sin movimientos registrados aún.</div>`;
+        } else {
+            historyBox.innerHTML = items.map(h => {
+                const badgeMap = {
+                    alta: { label: 'Subida PDF', cls: 'bg-gray-200 text-gray-800 dark:bg-gray-700 dark:text-gray-200' },
+                    validado: { label: '✓ Validado', cls: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300' },
+                    incidencia: { label: '⚠ Con incidencia', cls: 'bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300' },
+                    cerrado: { label: '✓ Cerrado / Aceptado', cls: 'bg-purple-100 text-purple-800 dark:bg-purple-900/50 dark:text-purple-300' },
+                    devuelto: { label: '↩ Devuelto', cls: 'bg-red-100 text-red-800 dark:bg-red-900/50 dark:text-red-300' },
+                    ruta: { label: 'Cadena editada', cls: 'bg-indigo-100 text-indigo-800 dark:bg-indigo-900/50 dark:text-indigo-300' }
+                };
+                const st = badgeMap[h.action] || badgeMap.alta;
+                return `
+                    <div class="p-2.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-900/30 text-xs space-y-1">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="font-bold text-gray-900 dark:text-white">${escapeHtml(h.userName || 'Usuario')}</span>
+                            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${st.cls}">${st.label}</span>
+                        </div>
+                        ${h.comment ? `<p class="text-gray-700 dark:text-gray-300 leading-snug">${escapeHtml(h.comment)}</p>` : ''}
+                        <div class="text-[10px] text-gray-400 font-mono">${escapeHtml(h.at || '')}</div>
+                    </div>
+                `;
+            }).join('');
+        }
     }
 }
 
@@ -633,16 +1045,234 @@ function printFacturaFromViewer() {
     }, 150);
 }
 
-// --- FILTRADO Y LISTADO SIMPLE DE DOCUMENTOS PDF ---
+// --- EDITOR DE SECUENCIA (POR DEFECTO Y PUNTUAL POR FACTURA) ---
+function openFcDefaultRouteModal() {
+    fcRouteEditorTargetInvoiceId = null;
+    fcRouteEditorTempIds = [...getFcDefaultRouteIds()];
+    document.getElementById('fcRouteModalTitle').innerText = 'Ruta Secuencial por Defecto';
+    document.getElementById('fcRouteModalSubtitle').innerText = 'Orden aplicado automáticamente a las nuevas facturas subidas.';
+    renderFcRouteEditor();
+    document.getElementById('fcRouteModal').classList.remove('hidden');
+}
+
+function openFcInvoiceRouteModal(fcId) {
+    const inv = getFacturasCompraList().find(x => x.id === fcId);
+    if (!inv) return;
+    fcRouteEditorTargetInvoiceId = fcId;
+    fcRouteEditorTempIds = [...inv.routeUserIds];
+    document.getElementById('fcRouteModalTitle').innerText = `Editar Cadena · ${inv.title || inv.pdfFileName}`;
+    document.getElementById('fcRouteModalSubtitle').innerText = 'Modifica los revisores puntuales solo para esta factura.';
+    renderFcRouteEditor();
+    document.getElementById('fcRouteModal').classList.remove('hidden');
+}
+
+function closeFcRouteModal() {
+    document.getElementById('fcRouteModal').classList.add('hidden');
+}
+
+function renderFcRouteEditor() {
+    const listBox = document.getElementById('fcRouteStepsEditorList');
+    const addSel = document.getElementById('fcRouteAddUserSelect');
+    const users = getFcUsersList();
+
+    if (addSel) {
+        addSel.innerHTML = users.map(u => `<option value="${escapeHtml(u.id)}">${escapeHtml(u.name)} (${u.role === 'finalizador' ? 'Finalizador' : 'Revisor'})</option>`).join('');
+    }
+    if (!listBox) return;
+
+    if (!fcRouteEditorTempIds.length) {
+        listBox.innerHTML = `<div class="text-xs text-center text-gray-400 py-4">Añade al menos un usuario a la secuencia.</div>`;
+        return;
+    }
+
+    listBox.innerHTML = fcRouteEditorTempIds.map((uid, idx) => {
+        const u = getFcUserById(uid) || { name: uid, role: 'revisor' };
+        return `
+            <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900/40 text-xs">
+                <div class="flex items-center gap-2 min-w-0">
+                    <span class="w-5 h-5 rounded-full bg-brand-600 text-white text-[10px] font-bold flex items-center justify-center flex-shrink-0">${idx + 1}</span>
+                    <span class="font-bold text-gray-900 dark:text-white truncate">${escapeHtml(u.name)}</span>
+                    <span class="text-[10px] px-2 py-0.5 rounded-full ${u.role === 'finalizador' ? 'bg-purple-100 text-purple-800 dark:bg-purple-900/40 dark:text-purple-200' : 'bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-200'} font-bold">
+                        ${u.role === 'finalizador' ? 'Finalizador' : 'Revisor'}
+                    </span>
+                </div>
+                <div class="flex items-center gap-1 flex-shrink-0">
+                    <button type="button" ${idx === 0 ? 'disabled' : ''} onclick="moveFcRouteStep(${idx}, -1)" class="p-1 text-gray-500 hover:text-brand-600 disabled:opacity-30" title="Subir"><i class="fa-solid fa-arrow-up"></i></button>
+                    <button type="button" ${idx === fcRouteEditorTempIds.length - 1 ? 'disabled' : ''} onclick="moveFcRouteStep(${idx}, 1)" class="p-1 text-gray-500 hover:text-brand-600 disabled:opacity-30" title="Bajar"><i class="fa-solid fa-arrow-down"></i></button>
+                    <button type="button" onclick="removeFcRouteStep(${idx})" class="p-1 text-gray-400 hover:text-red-500" title="Quitar"><i class="fa-solid fa-trash-can"></i></button>
+                </div>
+            </div>
+        `;
+    }).join('');
+}
+
+function addStepToFcRouteEditor() {
+    const sel = document.getElementById('fcRouteAddUserSelect');
+    if (!sel || !sel.value) return;
+    fcRouteEditorTempIds.push(sel.value);
+    renderFcRouteEditor();
+}
+
+function moveFcRouteStep(idx, delta) {
+    const target = idx + delta;
+    if (target < 0 || target >= fcRouteEditorTempIds.length) return;
+    const [item] = fcRouteEditorTempIds.splice(idx, 1);
+    fcRouteEditorTempIds.splice(target, 0, item);
+    renderFcRouteEditor();
+}
+
+function removeFcRouteStep(idx) {
+    fcRouteEditorTempIds.splice(idx, 1);
+    renderFcRouteEditor();
+}
+
+function saveFcRouteEditor() {
+    if (!fcRouteEditorTempIds.length) {
+        alert('La ruta debe tener al menos un revisor.');
+        return;
+    }
+    if (!fcRouteEditorTargetInvoiceId) {
+        saveFcDefaultRouteIds(fcRouteEditorTempIds);
+        closeFcRouteModal();
+        syncFacturasCompraWithServer(false);
+        showToast('Ruta secuencial por defecto actualizada');
+        return;
+    }
+
+    const list = getFacturasCompraList();
+    const inv = list.find(x => x.id === fcRouteEditorTargetInvoiceId);
+    if (inv) {
+        inv.routeUserIds = [...fcRouteEditorTempIds];
+        if (inv.workflowStatus !== 'cerrada' && inv.currentStepIndex >= inv.routeUserIds.length) {
+            inv.currentStepIndex = Math.max(0, inv.routeUserIds.length - 1);
+        }
+        const activeUser = getFcUserById(getFcActiveUserId());
+        inv.history.push({
+            at: formatFcTimestamp(new Date()),
+            userId: activeUser ? activeUser.id : '',
+            userName: activeUser ? activeUser.name : 'Usuario',
+            action: 'ruta',
+            comment: 'Secuencia de revisión modificada puntualmente: ' + inv.routeUserIds.map(id => getFcUserById(id)?.name || id).join(' → ')
+        });
+        inv.updatedAt = Date.now();
+        saveFacturasCompraLocal(list);
+        renderFacturasCompra();
+        if (activeFcViewInvoiceId === inv.id) renderFcViewerWorkflowPanel(inv.id);
+        syncFacturasCompraWithServer(false);
+    }
+    closeFcRouteModal();
+    showToast('Cadena de revisión actualizada para esta factura');
+}
+
+// --- GESTIÓN DE USUARIOS Y ROLES ---
+function openFcUsersRolesModal() {
+    document.getElementById('fcEditUserId').value = '';
+    document.getElementById('fcEditUserName').value = '';
+    document.getElementById('fcEditUserRole').value = 'revisor';
+    renderFcUsersRolesList();
+    document.getElementById('fcUsersRolesModal').classList.remove('hidden');
+}
+
+function closeFcUsersRolesModal() {
+    document.getElementById('fcUsersRolesModal').classList.add('hidden');
+}
+
+function renderFcUsersRolesList() {
+    const container = document.getElementById('fcUsersRolesListContainer');
+    if (!container) return;
+    const users = getFcUsersList();
+    container.innerHTML = users.map(u => `
+        <div class="flex items-center justify-between px-3 py-2.5 bg-white dark:bg-gray-800 text-xs">
+            <div class="flex items-center gap-2">
+                <span class="font-bold text-gray-900 dark:text-white">${escapeHtml(u.name)}</span>
+                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${u.role === 'finalizador' ? 'bg-purple-100 text-purple-800 dark:bg-purple-900/40 dark:text-purple-200' : 'bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-200'}">
+                    ${u.role === 'finalizador' ? 'Finalizador (Contabilidad)' : 'Revisor en cadena'}
+                </span>
+            </div>
+            <div class="flex items-center gap-1.5">
+                <button type="button" onclick="editFcUserRoleRow('${escapeJs(u.id)}')" class="p-1.5 text-gray-500 hover:text-brand-600" title="Editar"><i class="fa-solid fa-pen"></i></button>
+                ${users.length > 1 ? `<button type="button" onclick="deleteFcUserRoleRow('${escapeJs(u.id)}')" class="p-1.5 text-gray-400 hover:text-red-500" title="Eliminar"><i class="fa-solid fa-trash-can"></i></button>` : ''}
+            </div>
+        </div>
+    `).join('');
+}
+
+function editFcUserRoleRow(userId) {
+    const u = getFcUserById(userId);
+    if (!u) return;
+    document.getElementById('fcEditUserId').value = u.id;
+    document.getElementById('fcEditUserName').value = u.name;
+    document.getElementById('fcEditUserRole').value = u.role || 'revisor';
+}
+
+function saveFcUserRoleForm(e) {
+    e.preventDefault();
+    const editId = document.getElementById('fcEditUserId').value.trim();
+    const name = document.getElementById('fcEditUserName').value.trim();
+    const role = document.getElementById('fcEditUserRole').value;
+    if (!name) return;
+
+    const users = getFcUsersList();
+    if (editId) {
+        const idx = users.findIndex(u => u.id === editId);
+        if (idx !== -1) users[idx] = { ...users[idx], name, role };
+    } else {
+        users.push({
+            id: 'fc_u_' + Date.now().toString(36) + Math.random().toString(36).substr(2, 4),
+            name,
+            role
+        });
+    }
+
+    saveFcUsersList(users);
+    document.getElementById('fcEditUserId').value = '';
+    document.getElementById('fcEditUserName').value = '';
+    document.getElementById('fcEditUserRole').value = 'revisor';
+    renderFcUsersRolesList();
+    renderFcActiveUserSelector();
+    renderFacturasCompra();
+    updateHomePendingFacturasBanner();
+    syncFacturasCompraWithServer(false);
+    showToast(`Usuario "${name}" guardado`);
+}
+
+function deleteFcUserRoleRow(userId) {
+    const users = getFcUsersList();
+    if (users.length <= 1) return;
+    const target = getFcUserById(userId);
+    if (!confirm(`¿Eliminar el usuario "${target ? target.name : ''}"?`)) return;
+
+    const remaining = users.filter(u => u.id !== userId);
+    saveFcUsersList(remaining);
+    saveFcDefaultRouteIds(getFcDefaultRouteIds().filter(id => id !== userId));
+    renderFcUsersRolesList();
+    renderFcActiveUserSelector();
+    renderFacturasCompra();
+    updateHomePendingFacturasBanner();
+    syncFacturasCompraWithServer(false);
+    showToast('Usuario eliminado');
+}
+
+// --- FILTRADO Y LISTADO PRINCIPAL DE FACTURAS ---
 function getFilteredFacturasCompra() {
     const q = (document.getElementById('fcSearchInput')?.value || '').toLowerCase().trim();
     const yearFilter = document.getElementById('fcYearFilter')?.value || 'ALL';
+    const wfFilter = document.getElementById('fcWorkflowFilter')?.value || 'ALL';
+    const activeUserId = getFcActiveUserId();
 
     let list = getFacturasCompraList().filter(inv => {
         const yr = inv.pdfYearFolder || getFcYearFolderName(inv.uploadDate);
         if (yearFilter !== 'ALL' && yr !== yearFilter) return false;
+
+        if (wfFilter === 'MY_TURN' && getInvoiceActiveUserId(inv) !== activeUserId) return false;
+        if (wfFilter === 'IN_REVIEW' && inv.workflowStatus === 'cerrada') return false;
+        if (wfFilter === 'WITH_INCIDENTS' && !hasInvoiceIncidents(inv)) return false;
+        if (wfFilter === 'CLOSED' && inv.workflowStatus !== 'cerrada') return false;
+
         if (q) {
-            const hay = `${inv.title || ''} ${inv.pdfFileName || ''} ${inv.notes || ''} ${inv.uploadDate || ''}`.toLowerCase();
+            const routeNames = inv.routeUserIds.map(id => getFcUserById(id)?.name || '').join(' ');
+            const comments = (inv.history || []).map(h => `${h.userName || ''} ${h.comment || ''}`).join(' ');
+            const hay = `${inv.title || ''} ${inv.pdfFileName || ''} ${inv.uploadedAtStr || inv.uploadDate || ''} ${routeNames} ${comments}`.toLowerCase();
             if (!hay.includes(q)) return false;
         }
         return true;
@@ -652,7 +1282,6 @@ function getFilteredFacturasCompra() {
         const cmp = ((a.updatedAt || a.createdAt || 0) - (b.updatedAt || b.createdAt || 0));
         return fcSortDesc ? -cmp : cmp;
     });
-
     return list;
 }
 
@@ -695,11 +1324,7 @@ function renderFacturasCompra() {
     if (countBadge) countBadge.innerText = filtered.length;
 
     if (filtered.length === 0) {
-        listContainer.innerHTML = `
-            <div class="py-10 text-center text-xs text-gray-400">
-                No hay facturas PDF disponibles con los filtros actuales.
-            </div>
-        `;
+        listContainer.innerHTML = `<div class="py-10 text-center text-xs text-gray-400">No hay facturas PDF disponibles con los filtros actuales.</div>`;
         if (footerEl) footerEl.innerHTML = '';
         return;
     }
@@ -709,40 +1334,70 @@ function renderFacturasCompra() {
     if (fcCurrentPage > totalPages) fcCurrentPage = totalPages;
     const startIdx = fcPageSize > 0 ? (fcCurrentPage - 1) * fcPageSize : 0;
     const visible = fcPageSize > 0 ? filtered.slice(startIdx, startIdx + fcPageSize) : filtered;
+    const activeUserId = getFcActiveUserId();
 
-    listContainer.innerHTML = visible.map(inv => `
-        <div onclick="openFacturaPdfViewer('${escapeJs(inv.id)}')" class="cursor-pointer p-3.5 bg-white dark:bg-gray-800 hover:bg-blue-50/60 dark:hover:bg-gray-700/40 rounded-xl border border-gray-200 dark:border-gray-700 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition shadow-2xs">
-            <div class="flex items-center gap-3 min-w-0 flex-1">
+    listContainer.innerHTML = visible.map(inv => {
+        const turnUserId = getInvoiceActiveUserId(inv);
+        const turnUser = turnUserId ? getFcUserById(turnUserId) : null;
+        const isMyTurn = turnUserId === activeUserId;
+        const isClosed = inv.workflowStatus === 'cerrada';
+        const hasInc = hasInvoiceIncidents(inv);
+
+        const chainHtml = inv.routeUserIds.map((uid, idx) => {
+            const u = getFcUserById(uid) || { name: uid };
+            if (isClosed || idx < inv.currentStepIndex) {
+                return `<span class="text-emerald-700 dark:text-emerald-300 font-bold">✓ ${escapeHtml(u.name)}</span>`;
+            }
+            if (idx === inv.currentStepIndex) {
+                return `<span class="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/50 text-amber-900 dark:text-amber-200 font-black">● ${escapeHtml(u.name)}</span>`;
+            }
+            return `<span class="text-gray-400">${escapeHtml(u.name)}</span>`;
+        }).join(' <span class="text-gray-300">→</span> ');
+
+        let statusBadge = `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300">Turno: ${escapeHtml(turnUser ? turnUser.name : '-')}</span>`;
+        if (isClosed) {
+            statusBadge = `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300">✓ Cerrada / Aceptada</span>`;
+        } else if (isMyTurn) {
+            statusBadge = `<span class="px-2 py-0.5 rounded-full text-[11px] font-black bg-amber-500 text-white animate-pulse">Tu turno de validar</span>`;
+        }
+
+        return `
+        <div onclick="openFacturaPdfViewer('${escapeJs(inv.id)}')" class="cursor-pointer p-3.5 bg-white dark:bg-gray-800 hover:bg-blue-50/60 dark:hover:bg-gray-700/40 rounded-xl border ${isMyTurn ? 'border-amber-400 dark:border-amber-600 ring-1 ring-amber-300/60' : 'border-gray-200 dark:border-gray-700'} flex flex-col lg:flex-row lg:items-center justify-between gap-3 transition shadow-2xs">
+            <div class="flex items-start sm:items-center gap-3 min-w-0 flex-1">
                 <div class="w-10 h-10 rounded-xl bg-red-50 dark:bg-red-900/30 text-red-600 dark:text-red-400 flex items-center justify-center text-lg flex-shrink-0">
                     <i class="fa-solid fa-file-pdf"></i>
                 </div>
-                <div class="min-w-0 flex-1">
-                    <div class="font-bold text-sm text-gray-900 dark:text-white truncate" title="${escapeHtml(inv.title || inv.pdfFileName || '')}">
-                        ${escapeHtml(inv.title || inv.pdfFileName || 'Factura PDF')}
+                <div class="min-w-0 flex-1 space-y-1">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span class="font-bold text-sm text-gray-900 dark:text-white truncate">${escapeHtml(inv.title || inv.pdfFileName || 'Factura PDF')}</span>
+                        ${statusBadge}
+                        ${hasInc ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300">⚠ Con incidencia</span>' : ''}
                     </div>
-                    <div class="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-gray-500 dark:text-gray-400 mt-0.5">
+                    <div class="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-gray-500 dark:text-gray-400">
                         <span class="font-mono">${escapeHtml(inv.pdfFileName || '')}</span>
                         ${inv.sizeStr ? `<span>· ${escapeHtml(inv.sizeStr)}</span>` : ''}
-                        <span>· Subido: ${escapeHtml(inv.uploadDate || '-')}</span>
-                        <span class="px-1.5 py-0.2 rounded bg-gray-100 dark:bg-gray-700 font-semibold">Carpeta ${escapeHtml(inv.pdfYearFolder || getFcYearFolderName(inv.uploadDate))}</span>
+                        <span>· Subido: <strong>${escapeHtml(inv.uploadedAtStr || inv.uploadDate || '-')}</strong></span>
                     </div>
-                    ${inv.notes ? `<div class="text-xs text-amber-700 dark:text-amber-300 mt-1"><i class="fa-solid fa-comment-dots mr-1"></i>${escapeHtml(inv.notes)}</div>` : ''}
+                    <div class="text-[11px] flex flex-wrap items-center gap-1 pt-0.5">
+                        ${chainHtml}
+                    </div>
                 </div>
             </div>
 
-            <div class="flex items-center gap-1.5 flex-shrink-0 self-end sm:self-center" onclick="event.stopPropagation()">
+            <div class="flex items-center gap-1.5 flex-shrink-0 self-end lg:self-center" onclick="event.stopPropagation()">
                 <button type="button" onclick="openFacturaPdfViewer('${escapeJs(inv.id)}')" class="px-3 py-1.5 bg-brand-600 hover:bg-brand-700 text-white rounded-lg text-xs font-bold transition shadow-2xs flex items-center gap-1.5">
-                    <i class="fa-solid fa-eye"></i> <span>Ver PDF</span>
+                    <i class="fa-solid fa-eye"></i> <span>${isMyTurn ? 'Revisar PDF' : 'Ver PDF'}</span>
                 </button>
-                <button type="button" onclick="editFacturaCompraNote('${escapeJs(inv.id)}')" class="p-2 text-gray-500 hover:text-brand-600 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition" title="Editar nombre o nota para revisores">
-                    <i class="fa-solid fa-pen"></i>
+                <button type="button" onclick="openFcInvoiceRouteModal('${escapeJs(inv.id)}')" class="p-2 text-gray-500 hover:text-indigo-600 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition" title="Editar cadena puntual de esta factura">
+                    <i class="fa-solid fa-route"></i>
                 </button>
                 <button type="button" onclick="deleteFacturaCompra('${escapeJs(inv.id)}')" class="p-2 text-gray-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-gray-700 rounded-lg transition" title="Eliminar factura">
                     <i class="fa-solid fa-trash-can"></i>
                 </button>
             </div>
         </div>
-    `).join('');
+        `;
+    }).join('');
 
     if (footerEl) {
         if (fcPageSize === 0 || totalPages <= 1) {
@@ -761,3 +1416,11 @@ function renderFacturasCompra() {
         }
     }
 }
+
+document.addEventListener('DOMContentLoaded', () => {
+    setTimeout(() => {
+        if (typeof updateHomePendingFacturasBanner === 'function') {
+            updateHomePendingFacturasBanner();
+        }
+    }, 100);
+});
