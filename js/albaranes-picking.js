@@ -1426,6 +1426,7 @@
 
         function saveInternalBatchNotifyTemplates(list) {
             localStorage.setItem('solivent_internal_batch_templates', JSON.stringify(list));
+            if (typeof mirrorCollectionToIDB === 'function') mirrorCollectionToIDB('solivent_internal_batch_templates', list);
             renderInternalBatchTemplatesList();
             updateExpeditionBatchBar();
         }
@@ -1535,6 +1536,7 @@
 
         function saveInternalRecipients(list) {
             localStorage.setItem('solivent_internal_recipients', JSON.stringify(list));
+            if (typeof mirrorCollectionToIDB === 'function') mirrorCollectionToIDB('solivent_internal_recipients', list);
             renderInternalRecipientSelector();
             renderInternalRecipientsTable();
         }
@@ -1573,6 +1575,7 @@
 
         function saveInternalNotifyTemplates(list) {
             localStorage.setItem('solivent_internal_notify_templates', JSON.stringify(list));
+            if (typeof mirrorCollectionToIDB === 'function') mirrorCollectionToIDB('solivent_internal_notify_templates', list);
             renderInternalTemplatesList();
             renderExpeditionHistory();
         }

@@ -2755,9 +2755,32 @@ Sol i Vent Paisajes S.L.`,
         }
 
         // =========================================================================
-        // ESPEJO AUTOMÁTICO DE COLECCIONES PESADAS EN INDEXEDDB (ANTI-LÍMITE 5 MB)
+        // ESPEJO AUTOMÁTICO INTEGRAL EN INDEXEDDB + INSTANTÁNEAS DE RESCATE
         // =========================================================================
-        const IDB_MIRROR_KEYS = ['solivent_expeditions', 'solivent_proyectos_v1', 'gardening_app_state_v2', 'solivent_platforms', 'solivent_platform_groups'];
+        const IDB_MIRROR_KEYS = [
+            'solivent_expeditions',
+            'solivent_proyectos_v1',
+            'solivent_proyectos_deleted_v1',
+            'solivent_proyectos_seq_v1',
+            'solivent_proyectos_users_v1',
+            'solivent_proyectos_deleted_users_v1',
+            'solivent_proyectos_catalogs_v1',
+            'gardening_app_state_v2',
+            'solivent_platforms',
+            'solivent_platform_groups',
+            'solivent_partes_arbor',
+            'solivent_partes_maq',
+            'solivent_arbor_pieces',
+            'solivent_maquinaria_cat',
+            'solivent_contacts',
+            'solivent_notes',
+            'solivent_quick_messages',
+            'solivent_internal_recipients',
+            'solivent_internal_notify_templates',
+            'solivent_internal_batch_templates',
+            'solivent_home_order',
+            'solivent_home_module_texts'
+        ];
 
         async function mirrorCollectionToIDB(storageKey, dataValue) {
             try {
@@ -2767,28 +2790,82 @@ Sol i Vent Paisajes S.L.`,
             } catch (e) {}
         }
 
+        async function saveEmergencySnapshotToIDB(reason = 'auto') {
+            try {
+                if (typeof buildFullSuitePayload !== 'function') return;
+                const payload = buildFullSuitePayload(true);
+                const db = await openPartesDB();
+                const tx = db.transaction('files', 'readwrite');
+                tx.objectStore('files').put({
+                    key: 'solivent_emergency_snapshot_latest',
+                    reason,
+                    payload,
+                    updatedAt: Date.now()
+                });
+            } catch (e) {}
+        }
+
+        async function restoreEmergencySnapshotFromIDB() {
+            try {
+                const db = await openPartesDB();
+                const rec = await new Promise(resolve => {
+                    const tx = db.transaction('files', 'readonly');
+                    const req = tx.objectStore('files').get('solivent_emergency_snapshot_latest');
+                    req.onsuccess = () => resolve(req.result || null);
+                    req.onerror = () => resolve(null);
+                });
+                if (!rec || !rec.payload || !rec.payload.data) {
+                    showToast('No hay ninguna instantánea de rescate previa en este navegador');
+                    return;
+                }
+                const whenStr = rec.updatedAt ? new Date(rec.updatedAt).toLocaleString('es-ES') : 'reciente';
+                if (!confirm(`Se ha encontrado una instantánea de seguridad guardada el ${whenStr} (${rec.reason || 'respaldo'}).\n\n¿Deseas restaurar el histórico desde esa instantánea?`)) {
+                    return;
+                }
+                if (typeof applyFullSuiteDataObject === 'function') {
+                    await applyFullSuiteDataObject(rec.payload.data, { skipSnapshot: true, replaceMode: true });
+                    showToast('Histórico restaurado desde la instantánea de seguridad');
+                }
+            } catch (e) {
+                showToast('Error al leer la instantánea de rescate');
+            }
+        }
+
         async function restoreMissingCollectionsFromIDB() {
             try {
                 const db = await openPartesDB();
                 let restoredAny = false;
                 for (const k of IDB_MIRROR_KEYS) {
                     const localRaw = localStorage.getItem(k);
-                    if (!localRaw || localRaw === '[]') {
+                    const isEmpty = !localRaw || localRaw === '[]' || localRaw === '{}' || localRaw === 'null';
+                    if (isEmpty) {
                         const rec = await new Promise(resolve => {
                             const tx = db.transaction('files', 'readonly');
                             const req = tx.objectStore('files').get('idb_mirror_' + k);
                             req.onsuccess = () => resolve(req.result || null);
                             req.onerror = () => resolve(null);
                         });
-                        if (rec && rec.data) {
-                            localStorage.setItem(k, JSON.stringify(rec.data));
-                            restoredAny = true;
+                        if (rec && rec.data !== undefined && rec.data !== null) {
+                            const hasItems = Array.isArray(rec.data)
+                                ? rec.data.length > 0
+                                : (typeof rec.data === 'object' ? Object.keys(rec.data).length > 0 : true);
+                            if (hasItems) {
+                                localStorage.setItem(k, JSON.stringify(rec.data));
+                                restoredAny = true;
+                            }
                         }
                     } else {
                         try { mirrorCollectionToIDB(k, JSON.parse(localRaw)); } catch (e) {}
                     }
                 }
-                if (restoredAny && typeof renderHomeModules === 'function') renderHomeModules();
+                if (restoredAny) {
+                    if (typeof notesList !== 'undefined' && typeof getNotes === 'function') notesList = getNotes();
+                    if (typeof mntAppState !== 'undefined' && typeof mntLoadState === 'function') mntAppState = mntLoadState();
+                    if (typeof renderHomeModules === 'function') renderHomeModules();
+                    if (typeof renderHomeAlerts === 'function') renderHomeAlerts();
+                    if (typeof updateCalendarEvents === 'function') updateCalendarEvents();
+                    if (typeof showToast === 'function') showToast('Histórico recuperado automáticamente desde respaldo interno');
+                }
             } catch (e) {}
         }
 

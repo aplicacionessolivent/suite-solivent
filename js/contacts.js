@@ -25,6 +25,8 @@
 
         function saveContactsData(data) {
             localStorage.setItem('solivent_contacts', JSON.stringify(data));
+            if (typeof mirrorCollectionToIDB === 'function') mirrorCollectionToIDB('solivent_contacts', data);
+            if (typeof triggerSilentFolderMirrorBackup === 'function') triggerSilentFolderMirrorBackup();
             renderContacts();
         }
 

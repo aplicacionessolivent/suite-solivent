@@ -50,6 +50,7 @@
 
         function saveQuickMessageTemplates(list) {
             localStorage.setItem('solivent_quick_messages', JSON.stringify(list));
+            if (typeof mirrorCollectionToIDB === 'function') mirrorCollectionToIDB('solivent_quick_messages', list);
         }
 
         function openQuickMessageModal(prefill = {}) {

@@ -918,6 +918,23 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs
             return `${yyyy}-${mm}-${dd}_${hh}${mi}`;
         }
 
+        let silentMirrorBackupTimer = null;
+        function triggerSilentFolderMirrorBackup() {
+            if (!autoBackupDirHandle) return;
+            if (silentMirrorBackupTimer) clearTimeout(silentMirrorBackupTimer);
+            silentMirrorBackupTimer = setTimeout(async () => {
+                try {
+                    const perm = await autoBackupDirHandle.queryPermission({ mode: 'readwrite' });
+                    if (perm !== 'granted') return;
+                    const payload = buildFullSuitePayload(false);
+                    const jsonStr = JSON.stringify(payload, null, 2);
+                    const today = new Date().toISOString().slice(0, 10);
+                    await writeBackupToLinkedFolder(jsonStr, `BACKUP_ESPEJO_DIARIO_${today}.json`);
+                    await writeBackupToLinkedFolder(jsonStr, `BACKUP_ESPEJO_ULTIMO.json`);
+                } catch (e) {}
+            }, 2500);
+        }
+
         async function runScheduledBackupNow() {
             const payload = buildFullSuitePayload(false);
             const jsonStr = JSON.stringify(payload, null, 2);
@@ -1202,36 +1219,116 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs
                             return;
                         }
 
-                        if (Array.isArray(d.contacts)) localStorage.setItem('solivent_contacts', JSON.stringify(d.contacts));
-                        if (Array.isArray(d.platforms)) {
+                        if (typeof saveEmergencySnapshotToIDB === 'function') {
+                            await saveEmergencySnapshotToIDB('antes_importar_copia_general');
+                        }
+
+                        const mergeByIdSafe = (curr, inc) => {
+                            const m = new Map();
+                            (Array.isArray(curr) ? curr : []).forEach(x => { if (x && x.id) m.set(x.id, x); });
+                            (Array.isArray(inc) ? inc : []).forEach(x => { if (x && x.id) m.set(x.id, x); });
+                            return Array.from(m.values());
+                        };
+
+                        if (Array.isArray(d.contacts) && d.contacts.length > 0) {
+                            const mergedContacts = mergeByIdSafe(getContacts(), d.contacts);
+                            localStorage.setItem('solivent_contacts', JSON.stringify(mergedContacts));
+                            if (typeof mirrorCollectionToIDB === 'function') mirrorCollectionToIDB('solivent_contacts', mergedContacts);
+                        }
+                        if (Array.isArray(d.platforms) && d.platforms.length > 0) {
                             const mergedPlatforms = mergePlatformsPreservingPasswords(d.platforms);
                             localStorage.setItem('solivent_platforms', JSON.stringify(mergedPlatforms));
                             if (typeof mirrorCollectionToIDB === 'function') mirrorCollectionToIDB('solivent_platforms', mergedPlatforms);
                         }
-                        if (Array.isArray(d.platformGroups)) {
+                        if (Array.isArray(d.platformGroups) && d.platformGroups.length > 0) {
                             localStorage.setItem('solivent_platform_groups', JSON.stringify(d.platformGroups));
                             if (typeof mirrorCollectionToIDB === 'function') mirrorCollectionToIDB('solivent_platform_groups', d.platformGroups);
                         }
                         if (Array.isArray(d.collapsedGroups)) localStorage.setItem('solivent_collapsed_groups', JSON.stringify(d.collapsedGroups));
-                        if (Array.isArray(d.notes)) localStorage.setItem('solivent_notes', JSON.stringify(d.notes));
-                        if (Array.isArray(d.arborPartes)) localStorage.setItem('solivent_partes_arbor', JSON.stringify(d.arborPartes));
-                        if (Array.isArray(d.maqPartes)) localStorage.setItem('solivent_partes_maq', JSON.stringify(d.maqPartes));
-                        if (Array.isArray(d.arborPiecesCatalog)) localStorage.setItem('solivent_arbor_pieces', JSON.stringify(d.arborPiecesCatalog));
-                        if (Array.isArray(d.maqCatalog)) localStorage.setItem('solivent_maquinaria_cat', JSON.stringify(d.maqCatalog));
-                        if (d.mantenimientoState && Array.isArray(d.mantenimientoState.clients)) { localStorage.setItem('gardening_app_state_v2', JSON.stringify(d.mantenimientoState)); mntAppState = mntLoadState(); if (activeTabKey === 'mantenimiento') mntUpdateApp(); }
-                        if (Array.isArray(d.proyectosDeletedIds)) localStorage.setItem('solivent_proyectos_deleted_v1', JSON.stringify(d.proyectosDeletedIds));
-                        if (d.proyectosSeqByYear && typeof d.proyectosSeqByYear === 'object') localStorage.setItem('solivent_proyectos_seq_v1', JSON.stringify(d.proyectosSeqByYear));
-                        if (Array.isArray(d.proyectos)) localStorage.setItem('solivent_proyectos_v1', JSON.stringify(d.proyectos));
-                        if (Array.isArray(d.proyectosDeletedUsersIds)) localStorage.setItem('solivent_proyectos_deleted_users_v1', JSON.stringify(d.proyectosDeletedUsersIds));
-                        if (Array.isArray(d.proyectosUsers)) localStorage.setItem('solivent_proyectos_users_v1', JSON.stringify(d.proyectosUsers));
-                        if (d.proyectosCatalogs) localStorage.setItem('solivent_proyectos_catalogs_v1', JSON.stringify(d.proyectosCatalogs));
-                        if (Array.isArray(d.expeditionHistory)) localStorage.setItem('solivent_expeditions', JSON.stringify(d.expeditionHistory));
-                        if (Array.isArray(d.quickMessages)) localStorage.setItem('solivent_quick_messages', JSON.stringify(d.quickMessages));
-                        if (Array.isArray(d.internalRecipients)) localStorage.setItem('solivent_internal_recipients', JSON.stringify(d.internalRecipients));
-                        if (Array.isArray(d.internalNotifyTemplates)) localStorage.setItem('solivent_internal_notify_templates', JSON.stringify(d.internalNotifyTemplates));
-                        if (Array.isArray(d.internalBatchNotifyTemplates)) localStorage.setItem('solivent_internal_batch_templates', JSON.stringify(d.internalBatchNotifyTemplates));
-                        if (Array.isArray(d.homeModulesOrder)) localStorage.setItem('solivent_home_order', JSON.stringify(d.homeModulesOrder));
-                        if (d.homeModuleTexts && typeof d.homeModuleTexts === 'object') localStorage.setItem('solivent_home_module_texts', JSON.stringify(d.homeModuleTexts));
+                        if (Array.isArray(d.notes) && d.notes.length > 0) {
+                            const mergedNotes = mergeByIdSafe(getNotes(), d.notes);
+                            localStorage.setItem('solivent_notes', JSON.stringify(mergedNotes));
+                            if (typeof mirrorCollectionToIDB === 'function') mirrorCollectionToIDB('solivent_notes', mergedNotes);
+                        }
+                        if (Array.isArray(d.arborPartes) && d.arborPartes.length > 0) {
+                            const mergedArbor = mergeByIdSafe(getArborPartes(), d.arborPartes);
+                            localStorage.setItem('solivent_partes_arbor', JSON.stringify(mergedArbor));
+                            if (typeof mirrorCollectionToIDB === 'function') mirrorCollectionToIDB('solivent_partes_arbor', mergedArbor);
+                        }
+                        if (Array.isArray(d.maqPartes) && d.maqPartes.length > 0) {
+                            const mergedMaq = mergeByIdSafe(getMaqPartes(), d.maqPartes);
+                            localStorage.setItem('solivent_partes_maq', JSON.stringify(mergedMaq));
+                            if (typeof mirrorCollectionToIDB === 'function') mirrorCollectionToIDB('solivent_partes_maq', mergedMaq);
+                        }
+                        if (Array.isArray(d.arborPiecesCatalog) && d.arborPiecesCatalog.length > 0) {
+                            localStorage.setItem('solivent_arbor_pieces', JSON.stringify(d.arborPiecesCatalog));
+                            if (typeof mirrorCollectionToIDB === 'function') mirrorCollectionToIDB('solivent_arbor_pieces', d.arborPiecesCatalog);
+                        }
+                        if (Array.isArray(d.maqCatalog) && d.maqCatalog.length > 0) {
+                            const mergedMaqCat = mergeByIdSafe(getMaqCatalog(), d.maqCatalog);
+                            localStorage.setItem('solivent_maquinaria_cat', JSON.stringify(mergedMaqCat));
+                            if (typeof mirrorCollectionToIDB === 'function') mirrorCollectionToIDB('solivent_maquinaria_cat', mergedMaqCat);
+                        }
+                        if (d.mantenimientoState && Array.isArray(d.mantenimientoState.clients) && d.mantenimientoState.clients.length > 0) {
+                            localStorage.setItem('gardening_app_state_v2', JSON.stringify(d.mantenimientoState));
+                            if (typeof mirrorCollectionToIDB === 'function') mirrorCollectionToIDB('gardening_app_state_v2', d.mantenimientoState);
+                            mntAppState = mntLoadState();
+                            if (activeTabKey === 'mantenimiento') mntUpdateApp();
+                        }
+                        if (Array.isArray(d.proyectosDeletedIds)) {
+                            localStorage.setItem('solivent_proyectos_deleted_v1', JSON.stringify(d.proyectosDeletedIds));
+                            if (typeof mirrorCollectionToIDB === 'function') mirrorCollectionToIDB('solivent_proyectos_deleted_v1', d.proyectosDeletedIds);
+                        }
+                        if (d.proyectosSeqByYear && typeof d.proyectosSeqByYear === 'object') {
+                            localStorage.setItem('solivent_proyectos_seq_v1', JSON.stringify(d.proyectosSeqByYear));
+                            if (typeof mirrorCollectionToIDB === 'function') mirrorCollectionToIDB('solivent_proyectos_seq_v1', d.proyectosSeqByYear);
+                        }
+                        if (Array.isArray(d.proyectos) && d.proyectos.length > 0) {
+                            const mergedPrj = typeof mergeProjectsArrays === 'function' ? mergeProjectsArrays(getProjectsList(), d.proyectos) : d.proyectos;
+                            localStorage.setItem('solivent_proyectos_v1', JSON.stringify(mergedPrj));
+                            if (typeof mirrorCollectionToIDB === 'function') mirrorCollectionToIDB('solivent_proyectos_v1', mergedPrj);
+                        }
+                        if (Array.isArray(d.proyectosDeletedUsersIds)) {
+                            localStorage.setItem('solivent_proyectos_deleted_users_v1', JSON.stringify(d.proyectosDeletedUsersIds));
+                            if (typeof mirrorCollectionToIDB === 'function') mirrorCollectionToIDB('solivent_proyectos_deleted_users_v1', d.proyectosDeletedUsersIds);
+                        }
+                        if (Array.isArray(d.proyectosUsers) && d.proyectosUsers.length > 0) {
+                            localStorage.setItem('solivent_proyectos_users_v1', JSON.stringify(d.proyectosUsers));
+                            if (typeof mirrorCollectionToIDB === 'function') mirrorCollectionToIDB('solivent_proyectos_users_v1', d.proyectosUsers);
+                        }
+                        if (d.proyectosCatalogs) {
+                            localStorage.setItem('solivent_proyectos_catalogs_v1', JSON.stringify(d.proyectosCatalogs));
+                            if (typeof mirrorCollectionToIDB === 'function') mirrorCollectionToIDB('solivent_proyectos_catalogs_v1', d.proyectosCatalogs);
+                        }
+                        if (Array.isArray(d.expeditionHistory) && d.expeditionHistory.length > 0) {
+                            const mergedExp = mergeByIdSafe(getExpeditionHistory(), d.expeditionHistory);
+                            localStorage.setItem('solivent_expeditions', JSON.stringify(mergedExp));
+                            if (typeof mirrorCollectionToIDB === 'function') mirrorCollectionToIDB('solivent_expeditions', mergedExp);
+                        }
+                        if (Array.isArray(d.quickMessages) && d.quickMessages.length > 0) {
+                            localStorage.setItem('solivent_quick_messages', JSON.stringify(d.quickMessages));
+                            if (typeof mirrorCollectionToIDB === 'function') mirrorCollectionToIDB('solivent_quick_messages', d.quickMessages);
+                        }
+                        if (Array.isArray(d.internalRecipients) && d.internalRecipients.length > 0) {
+                            localStorage.setItem('solivent_internal_recipients', JSON.stringify(d.internalRecipients));
+                            if (typeof mirrorCollectionToIDB === 'function') mirrorCollectionToIDB('solivent_internal_recipients', d.internalRecipients);
+                        }
+                        if (Array.isArray(d.internalNotifyTemplates) && d.internalNotifyTemplates.length > 0) {
+                            localStorage.setItem('solivent_internal_notify_templates', JSON.stringify(d.internalNotifyTemplates));
+                            if (typeof mirrorCollectionToIDB === 'function') mirrorCollectionToIDB('solivent_internal_notify_templates', d.internalNotifyTemplates);
+                        }
+                        if (Array.isArray(d.internalBatchNotifyTemplates) && d.internalBatchNotifyTemplates.length > 0) {
+                            localStorage.setItem('solivent_internal_batch_templates', JSON.stringify(d.internalBatchNotifyTemplates));
+                            if (typeof mirrorCollectionToIDB === 'function') mirrorCollectionToIDB('solivent_internal_batch_templates', d.internalBatchNotifyTemplates);
+                        }
+                        if (Array.isArray(d.homeModulesOrder)) {
+                            localStorage.setItem('solivent_home_order', JSON.stringify(d.homeModulesOrder));
+                            if (typeof mirrorCollectionToIDB === 'function') mirrorCollectionToIDB('solivent_home_order', d.homeModulesOrder);
+                        }
+                        if (d.homeModuleTexts && typeof d.homeModuleTexts === 'object') {
+                            localStorage.setItem('solivent_home_module_texts', JSON.stringify(d.homeModuleTexts));
+                            if (typeof mirrorCollectionToIDB === 'function') mirrorCollectionToIDB('solivent_home_module_texts', d.homeModuleTexts);
+                        }
                         if (typeof d.customAppTitle === 'string') localStorage.setItem('solivent_custom_app_title', d.customAppTitle);
                         if (typeof d.customMailTitle === 'string') localStorage.setItem('solivent_custom_mail_title', d.customMailTitle);
                         if (typeof d.geminiApiKey === 'string' && d.geminiApiKey.trim()) {

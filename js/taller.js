@@ -81,16 +81,27 @@
 
         // --- Catálogos editables (Piezas ArborSystems y Maquinaria Interna) ---
         function getArborPiecesCatalog() {
-            const stored = localStorage.getItem('solivent_arbor_pieces');
-            if (!stored) {
+            try {
+                const stored = localStorage.getItem('solivent_arbor_pieces');
+                if (!stored) {
+                    localStorage.setItem('solivent_arbor_pieces', JSON.stringify(DEFAULT_ARBOR_PIECES));
+                    return [...DEFAULT_ARBOR_PIECES];
+                }
+                const parsed = JSON.parse(stored);
+                if (!Array.isArray(parsed) || parsed.length === 0) {
+                    localStorage.setItem('solivent_arbor_pieces', JSON.stringify(DEFAULT_ARBOR_PIECES));
+                    return [...DEFAULT_ARBOR_PIECES];
+                }
+                return parsed;
+            } catch (e) {
                 localStorage.setItem('solivent_arbor_pieces', JSON.stringify(DEFAULT_ARBOR_PIECES));
                 return [...DEFAULT_ARBOR_PIECES];
             }
-            return JSON.parse(stored);
         }
 
         function saveArborPiecesCatalog(list) {
             localStorage.setItem('solivent_arbor_pieces', JSON.stringify(list));
+            if (typeof mirrorCollectionToIDB === 'function') mirrorCollectionToIDB('solivent_arbor_pieces', list);
             renderArborPiecesCatalog();
         }
 
@@ -165,12 +176,19 @@
         }
 
         function getMaqCatalog() {
-            const stored = localStorage.getItem('solivent_maquinaria_cat');
-            return stored ? JSON.parse(stored) : [];
+            try {
+                const stored = localStorage.getItem('solivent_maquinaria_cat');
+                if (!stored) return [];
+                const parsed = JSON.parse(stored);
+                return Array.isArray(parsed) ? parsed : [];
+            } catch (e) {
+                return [];
+            }
         }
 
         function saveMaqCatalog(list) {
             localStorage.setItem('solivent_maquinaria_cat', JSON.stringify(list));
+            if (typeof mirrorCollectionToIDB === 'function') mirrorCollectionToIDB('solivent_maquinaria_cat', list);
             renderMaqCatalog();
             renderHomeAlerts();
             if (typeof updateCalendarEvents === 'function') updateCalendarEvents();
@@ -395,24 +413,29 @@
 
         // --- Navegación interna de Reparaciones de ArborSystems ---
         function switchArborSubTool(subKey) {
+            const targetKey = (subKey === 'cat_arbor') ? 'cat_arbor' : 'arbor';
             const keys = ['arbor', 'cat_arbor'];
             keys.forEach(k => {
                 const btn = document.getElementById(`arborSubBtn_${k}`);
                 const view = document.getElementById(`partesView_${k}`);
-                if (btn && view) {
-                    if (k === subKey) {
-                        btn.className = 'arbor-subtool-btn px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 bg-brand-600 text-white shadow-sm whitespace-nowrap';
-                        view.classList.remove('hidden');
-                    } else {
-                        btn.className = 'arbor-subtool-btn px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600 whitespace-nowrap';
-                        view.classList.add('hidden');
-                    }
+                if (btn) {
+                    btn.className = (k === targetKey)
+                        ? 'arbor-subtool-btn px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 bg-brand-600 text-white shadow-sm whitespace-nowrap'
+                        : 'arbor-subtool-btn px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600 whitespace-nowrap';
+                }
+                if (view) {
+                    if (k === targetKey) view.classList.remove('hidden');
+                    else view.classList.add('hidden');
                 }
             });
-            updateGeminiStatusIndicator();
-            if (typeof refreshExportGeminiBadge === 'function') refreshExportGeminiBadge();
-            if (subKey === 'arbor') renderArborPartes();
-            if (subKey === 'cat_arbor') renderArborPiecesCatalog();
+            try { updateGeminiStatusIndicator(); } catch (e) {}
+            try { if (typeof refreshExportGeminiBadge === 'function') refreshExportGeminiBadge(); } catch (e) {}
+            if (targetKey === 'arbor') {
+                initArborDropZone();
+                renderArborPartes();
+            } else if (targetKey === 'cat_arbor') {
+                renderArborPiecesCatalog();
+            }
         }
 
         // --- Navegación interna de Maquinaria y Vehículos ---
@@ -549,35 +572,70 @@
         // --- SUBMÓDULO A: PARTES DE REPARACIÓN ARBORSYSTEMS ---
         // =========================================================================
         function getArborPartes() {
-            const stored = localStorage.getItem('solivent_partes_arbor');
-            return stored ? JSON.parse(stored) : [];
+            try {
+                const stored = localStorage.getItem('solivent_partes_arbor');
+                if (!stored) return [];
+                const parsed = JSON.parse(stored);
+                return Array.isArray(parsed) ? parsed : [];
+            } catch (e) {
+                return [];
+            }
         }
 
         function saveArborPartes(list) {
             localStorage.setItem('solivent_partes_arbor', JSON.stringify(list));
+            if (typeof mirrorCollectionToIDB === 'function') mirrorCollectionToIDB('solivent_partes_arbor', list);
+            if (typeof triggerSilentFolderMirrorBackup === 'function') triggerSilentFolderMirrorBackup();
             renderArborPartes();
         }
 
-        const arborDropZone = document.getElementById('arborDropZone');
-        const arborPresupInput = document.getElementById('arborPresupInput');
+        function initArborDropZone() {
+            const arborDropZone = document.getElementById('arborDropZone');
+            const arborPresupInput = document.getElementById('arborPresupInput');
+            if (!arborDropZone || !arborPresupInput) return;
 
-        if (arborDropZone && arborPresupInput) {
-            ['dragenter', 'dragover'].forEach(name => {
-                arborDropZone.addEventListener(name, (e) => { e.preventDefault(); arborDropZone.classList.add('drag-over'); });
-            });
-            ['dragleave', 'drop'].forEach(name => {
-                arborDropZone.addEventListener(name, (e) => { e.preventDefault(); arborDropZone.classList.remove('drag-over'); });
-            });
-            arborDropZone.addEventListener('drop', (e) => {
-                const files = Array.from(e.dataTransfer.files).filter(f => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf'));
-                if (files.length > 0) handleArborPresupUpload(files);
-            });
-            arborPresupInput.addEventListener('change', (e) => {
-                const files = Array.from(e.target.files).filter(f => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf'));
-                if (files.length > 0) handleArborPresupUpload(files);
-                arborPresupInput.value = '';
-            });
+            if (!arborDropZone.dataset.arborBound) {
+                arborDropZone.dataset.arborBound = '1';
+                ['dragenter', 'dragover'].forEach(name => {
+                    arborDropZone.addEventListener(name, (e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        arborDropZone.classList.add('drag-over');
+                    });
+                });
+                ['dragleave', 'drop'].forEach(name => {
+                    arborDropZone.addEventListener(name, (e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        arborDropZone.classList.remove('drag-over');
+                    });
+                });
+                arborDropZone.addEventListener('drop', (e) => {
+                    const files = Array.from((e.dataTransfer && e.dataTransfer.files) || []).filter(
+                        f => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf')
+                    );
+                    if (files.length > 0) {
+                        handleArborPresupUpload(files);
+                    } else {
+                        showToast('Suelta un archivo PDF válido');
+                    }
+                });
+            }
+
+            if (!arborPresupInput.dataset.arborBound) {
+                arborPresupInput.dataset.arborBound = '1';
+                arborPresupInput.addEventListener('change', (e) => {
+                    const files = Array.from((e.target && e.target.files) || []).filter(
+                        f => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf')
+                    );
+                    if (files.length > 0) handleArborPresupUpload(files);
+                    arborPresupInput.value = '';
+                });
+            }
         }
+
+        initArborDropZone();
+        document.addEventListener('DOMContentLoaded', initArborDropZone);
 
         async function handleArborPresupUpload(files) {
             let lastCreatedId = null;
@@ -1353,35 +1411,6 @@
                     color: rgb(0.1, 0.15, 0.22)
                 });
 
-                // Casilla grande REPARADO para marcar con bolígrafo
-                const repBoxY = margin + 8;
-                const repChkSize = 18;
-                techPage.drawRectangle({
-                    x: margin,
-                    y: repBoxY,
-                    width: 150,
-                    height: 28,
-                    color: rgb(0.98, 0.99, 1.0),
-                    borderColor: rgb(0.45, 0.5, 0.58),
-                    borderWidth: 1.2
-                });
-                techPage.drawRectangle({
-                    x: margin + 10,
-                    y: repBoxY + 5,
-                    width: repChkSize,
-                    height: repChkSize,
-                    color: rgb(1, 1, 1),
-                    borderColor: rgb(0.15, 0.2, 0.25),
-                    borderWidth: 1.5
-                });
-                techPage.drawText('REPARADO', {
-                    x: margin + 36,
-                    y: repBoxY + 9.5,
-                    size: 12.5,
-                    font: fontBold,
-                    color: rgb(0.1, 0.15, 0.22)
-                });
-
                 // Pie de firma del técnico
                 techPage.drawText('Firma del Técnico:', { x: pageW - margin - 170, y: margin + 18, size: 8, font: fontBold, color: rgb(0.35, 0.4, 0.45) });
                 techPage.drawLine({
@@ -1588,6 +1617,35 @@
                     });
                 }
 
+                // Casilla grande REPARADO para marcar con bolígrafo
+                const repBoxY = margin + 8;
+                const repChkSize = 18;
+                techPage.drawRectangle({
+                    x: margin,
+                    y: repBoxY,
+                    width: 150,
+                    height: 28,
+                    color: rgb(0.98, 0.99, 1.0),
+                    borderColor: rgb(0.45, 0.5, 0.58),
+                    borderWidth: 1.2
+                });
+                techPage.drawRectangle({
+                    x: margin + 10,
+                    y: repBoxY + 5,
+                    width: repChkSize,
+                    height: repChkSize,
+                    color: rgb(1, 1, 1),
+                    borderColor: rgb(0.15, 0.2, 0.25),
+                    borderWidth: 1.5
+                });
+                techPage.drawText('REPARADO', {
+                    x: margin + 36,
+                    y: repBoxY + 9.5,
+                    size: 12.5,
+                    font: fontBold,
+                    color: rgb(0.1, 0.15, 0.22)
+                });
+
                 // Pie de firma del técnico
                 techPage.drawText('Firma del Técnico:', { x: pageW - margin - 170, y: margin + 18, size: 8, font: fontBold, color: rgb(0.35, 0.4, 0.45) });
                 techPage.drawLine({
@@ -1709,12 +1767,20 @@
         // --- SUBMÓDULO B: PARTES DE REPARACIÓN DE MAQUINARIA INTERNA ---
         // =========================================================================
         function getMaqPartes() {
-            const stored = localStorage.getItem('solivent_partes_maq');
-            return stored ? JSON.parse(stored) : [];
+            try {
+                const stored = localStorage.getItem('solivent_partes_maq');
+                if (!stored) return [];
+                const parsed = JSON.parse(stored);
+                return Array.isArray(parsed) ? parsed : [];
+            } catch (e) {
+                return [];
+            }
         }
 
         function saveMaqPartes(list) {
             localStorage.setItem('solivent_partes_maq', JSON.stringify(list));
+            if (typeof mirrorCollectionToIDB === 'function') mirrorCollectionToIDB('solivent_partes_maq', list);
+            if (typeof triggerSilentFolderMirrorBackup === 'function') triggerSilentFolderMirrorBackup();
             renderMaqPartes();
         }
 
@@ -2942,18 +3008,46 @@ ${JSON.stringify(catalog)}`;
             showToast('Copia de seguridad de partes descargada');
         }
 
+        function mergeRecordsById(existingArr, incomingArr) {
+            const map = new Map();
+            (Array.isArray(existingArr) ? existingArr : []).forEach(item => {
+                if (item && item.id) map.set(item.id, item);
+            });
+            (Array.isArray(incomingArr) ? incomingArr : []).forEach(item => {
+                if (item && item.id) map.set(item.id, item);
+            });
+            return Array.from(map.values());
+        }
+
         function importAllPartesJSON(e) {
             const file = e.target.files[0];
             if (!file) return;
             const reader = new FileReader();
-            reader.onload = (evt) => {
+            reader.onload = async (evt) => {
                 try {
-                    const data = JSON.parse(evt.target.result);
-                    if (data.partesArbor) saveArborPartes(data.partesArbor);
-                    if (data.partesMaq) saveMaqPartes(data.partesMaq);
-                    if (data.catalogoPiezasArbor) saveArborPiecesCatalog(data.catalogoPiezasArbor);
-                    if (data.catalogoMaquinaria) saveMaqCatalog(data.catalogoMaquinaria);
-                    showToast('Partes y catálogos restaurados correctamente');
+                    const raw = JSON.parse(evt.target.result);
+                    const data = (raw && raw.data && typeof raw.data === 'object') ? raw.data : raw;
+                    if (typeof saveEmergencySnapshotToIDB === 'function') {
+                        await saveEmergencySnapshotToIDB('antes_importar_partes');
+                    }
+                    const incArbor = data.partesArbor || data.arborPartes;
+                    const incMaq = data.partesMaq || data.maqPartes;
+                    const incPieces = data.catalogoPiezasArbor || data.arborPiecesCatalog;
+                    const incMaqCat = data.catalogoMaquinaria || data.maqCatalog;
+
+                    if (Array.isArray(incArbor) && incArbor.length > 0) {
+                        saveArborPartes(mergeRecordsById(getArborPartes(), incArbor));
+                    }
+                    if (Array.isArray(incMaq) && incMaq.length > 0) {
+                        saveMaqPartes(mergeRecordsById(getMaqPartes(), incMaq));
+                    }
+                    if (Array.isArray(incPieces) && incPieces.length > 0) {
+                        saveArborPiecesCatalog(incPieces);
+                    }
+                    if (Array.isArray(incMaqCat) && incMaqCat.length > 0) {
+                        saveMaqCatalog(mergeRecordsById(getMaqCatalog(), incMaqCat));
+                    }
+                    showToast('Partes y catálogos fusionados sin borrar registros previos');
                 } catch (err) {
                     showToast('Error al leer el archivo de respaldo');
                 }
