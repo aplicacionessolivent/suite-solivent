@@ -2781,7 +2781,11 @@ Sol i Vent Paisajes S.L.`,
             'solivent_home_order',
             'solivent_home_module_texts',
             'solivent_facturas_compra_v1',
-            'solivent_facturas_compra_deleted_v1'
+            'solivent_facturas_compra_deleted_v1',
+            'solivent_fc_users_v1',
+            'solivent_fc_users_meta_v1',
+            'solivent_fc_default_route_v1',
+            'solivent_fc_default_route_meta_v1'
         ];
 
         async function mirrorCollectionToIDB(storageKey, dataValue) {
