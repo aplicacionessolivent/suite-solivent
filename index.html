@@ -2151,6 +2151,92 @@
             </div>
         </div>
 
+
+        <!-- SECCIÓN 11: FACTURAS DE COMPRA -->
+        <div id="sectionFacturasCompra" class="hidden space-y-6">
+            <!-- Barra Superior: Carpeta Compartida en Servidor -->
+            <div id="fcServerBanner" class="bg-amber-50/80 dark:bg-amber-950/25 p-4 rounded-2xl border border-amber-300 dark:border-amber-800 shadow-sm flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
+                <div class="flex items-center gap-3">
+                    <div id="fcServerStatusIcon" class="w-10 h-10 rounded-xl bg-amber-100 dark:bg-amber-900/50 text-amber-600 dark:text-amber-400 flex items-center justify-center text-lg flex-shrink-0">
+                        <i class="fa-solid fa-folder-open"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <h3 class="font-bold text-sm text-gray-900 dark:text-white">Carpeta de Servidor · Facturas de Compra</h3>
+                            <span id="fcServerBadge" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-600 text-white">Sin carpeta servidor vinculada</span>
+                        </div>
+                        <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+                            Los PDFs originales se guardan en la carpeta del servidor (<code class="font-mono font-semibold text-gray-700 dark:text-gray-300">PDFs/&lt;Año&gt;/</code>) para que los revisores puedan abrirlos directamente.
+                        </p>
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2 justify-end">
+                    <button type="button" id="btnScanFcFolder" onclick="scanFcServerPhysicalPdfs(true)" class="hidden px-3.5 py-2 bg-white dark:bg-gray-800 hover:bg-amber-50 text-amber-700 dark:text-amber-300 border border-amber-300 dark:border-amber-700 rounded-xl text-xs font-bold transition flex items-center gap-1.5" title="Detectar PDFs copiados directamente en la carpeta del servidor">
+                        <i class="fa-solid fa-folder-plus"></i> <span>Detectar PDFs</span>
+                    </button>
+                    <button type="button" id="btnSyncFcNow" onclick="syncFacturasCompraWithServer(true)" class="hidden px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition shadow-sm flex items-center gap-1.5">
+                        <i class="fa-solid fa-rotate"></i> <span>Sincronizar</span>
+                    </button>
+                    <button type="button" id="btnLinkFcFolder" onclick="connectFacturasCompraFolder()" class="px-4 py-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold transition shadow-sm flex items-center gap-2">
+                        <i class="fa-solid fa-network-wired"></i> <span id="btnLinkFcText">Vincular Carpeta Servidor</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Zona de subida directa de PDFs de Facturas -->
+            <input type="file" id="fcQuickPdfInput" accept="application/pdf,.pdf" multiple class="hidden">
+            <div id="fcMainDropZone" onclick="document.getElementById('fcQuickPdfInput').click()" class="border-2 border-dashed border-gray-300 dark:border-gray-600 rounded-2xl p-7 text-center bg-white dark:bg-gray-800 cursor-pointer hover:border-brand-500 transition-all shadow-sm">
+                <div class="flex flex-col sm:flex-row items-center justify-center gap-3.5">
+                    <div class="w-12 h-12 bg-brand-50 dark:bg-gray-700 text-brand-600 dark:text-brand-400 rounded-xl flex items-center justify-center text-xl shadow-inner flex-shrink-0">
+                        <i class="fa-solid fa-file-arrow-up"></i>
+                    </div>
+                    <div class="text-center sm:text-left">
+                        <div class="text-sm font-bold text-gray-800 dark:text-gray-100">
+                            Arrastra aquí uno o varios PDFs de Facturas de Compra o haz clic para seleccionarlos
+                        </div>
+                        <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+                            Se archivan automáticamente en la carpeta del servidor y quedan listos para su visualización por los revisores.
+                        </p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Barra de búsqueda y listado de PDFs -->
+            <div class="bg-white dark:bg-gray-800 p-4 rounded-2xl border border-gray-200 dark:border-gray-700 shadow-sm space-y-4">
+                <div class="flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-3">
+                    <div class="flex flex-wrap items-center gap-2 flex-1">
+                        <div class="relative flex-1 min-w-[220px] max-w-md">
+                            <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-gray-400 text-xs"></i>
+                            <input type="text" id="fcSearchInput" oninput="fcCurrentPage=1; renderFacturasCompra()" placeholder="Buscar factura por nombre de archivo, referencia o nota..." class="w-full pl-8 pr-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white text-xs focus:ring-2 focus:ring-brand-500 focus:outline-none">
+                        </div>
+
+                        <select id="fcYearFilter" onchange="fcCurrentPage=1; renderFacturasCompra()" class="py-2 px-3 border border-gray-300 dark:border-gray-600 rounded-xl bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white text-xs font-semibold focus:outline-none">
+                            <option value="ALL">Todos los años (0)</option>
+                        </select>
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-2 justify-end text-xs">
+                        <button type="button" onclick="toggleFcSortOrder()" class="px-3 py-2 bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-200 rounded-xl font-bold transition flex items-center gap-1.5">
+                            <i class="fa-solid fa-arrow-down-wide-short text-brand-600"></i> <span id="fcSortOrderLabel">Más recientes primero</span>
+                        </button>
+                        <span class="text-gray-500 dark:text-gray-400 font-semibold px-1">
+                            Total: <span id="fcFilteredCountBadge" class="font-bold text-brand-600 dark:text-brand-400">0</span>
+                        </span>
+                        <select id="fcPageSizeSelect" onchange="changeFcPageSize(this.value)" class="py-1.5 px-2 border border-gray-300 dark:border-gray-600 rounded-xl bg-gray-50 dark:bg-gray-700 font-bold text-xs">
+                            <option value="15" selected>15 / pág</option>
+                            <option value="30">30 / pág</option>
+                            <option value="50">50 / pág</option>
+                            <option value="0">Todas</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div id="fcDocumentsListContainer" class="space-y-2.5"></div>
+                <div id="fcPaginationFooter"></div>
+            </div>
+        </div>
+
     </main>
 
     <!-- Modal Formulario Contactos -->
@@ -4085,6 +4171,7 @@
     <script src="js/mantenimiento.js" defer></script>
     <script src="js/global-utils.js" defer></script>
     <script src="js/proyectos.js" defer></script>
+    <script src="js/facturas-compra.js" defer></script>
 
     <!-- Modal Visor Visual e Impresión de Albarán y Checklist desde Historial -->
     <div id="expeditionVisualModal" class="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center hidden z-[80] p-3 sm:p-5">
@@ -4244,6 +4331,7 @@
                 <button type="button" onclick="setGlobalSearchModuleFilter('arbor')" data-gs-filter="arbor" class="gs-filter-pill px-2.5 py-1 rounded-full font-semibold bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-200 transition">ArborSystems</button>
                 <button type="button" onclick="setGlobalSearchModuleFilter('maquinaria')" data-gs-filter="maquinaria" class="gs-filter-pill px-2.5 py-1 rounded-full font-semibold bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-200 transition">Maquinaria</button>
                 <button type="button" onclick="setGlobalSearchModuleFilter('mantenimiento')" data-gs-filter="mantenimiento" class="gs-filter-pill px-2.5 py-1 rounded-full font-semibold bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-200 transition">Mantenimiento</button>
+                <button type="button" onclick="setGlobalSearchModuleFilter('facturas_compra')" data-gs-filter="facturas_compra" class="gs-filter-pill px-2.5 py-1 rounded-full font-semibold bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-200 transition">Facturas Compra</button>
                 <button type="button" onclick="setGlobalSearchModuleFilter('notes')" data-gs-filter="notes" class="gs-filter-pill px-2.5 py-1 rounded-full font-semibold bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-200 transition">Notas</button>
             </div>
             <div id="globalSearchResults" class="p-4 overflow-y-auto space-y-4 text-xs flex-1">
@@ -4353,6 +4441,52 @@
                     </button>
                 </div>
             </form>
+        </div>
+    </div>
+
+
+    <!-- Modal Visor Integrado de PDF de Factura de Compra para Revisores -->
+    <div id="fcPdfViewerModal" class="fixed inset-0 bg-black/75 backdrop-blur-sm flex items-center justify-center hidden z-[85] p-3 sm:p-5" onclick="if(event.target===this) closeFacturaPdfViewer()">
+        <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-2xl max-w-5xl w-full h-[92vh] flex flex-col border border-gray-200 dark:border-gray-700 overflow-hidden">
+            <div class="px-5 py-3.5 border-b border-gray-200 dark:border-gray-700 flex flex-wrap items-center justify-between gap-3 bg-gray-50 dark:bg-gray-800/90">
+                <div class="flex items-center gap-3 min-w-0">
+                    <div class="w-9 h-9 bg-red-600 text-white rounded-xl flex items-center justify-center text-base shadow-xs flex-shrink-0">
+                        <i class="fa-solid fa-file-pdf"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <h3 id="fcViewerTitle" class="font-bold text-sm sm:text-base text-gray-900 dark:text-white truncate">Factura de Compra</h3>
+                        <p id="fcViewerSubtitle" class="text-[11px] text-gray-500 dark:text-gray-400 truncate">--</p>
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="if(activeFcViewInvoiceId){ editFacturaCompraNote(activeFcViewInvoiceId); }" class="px-3 py-1.5 bg-amber-50 hover:bg-amber-100 dark:bg-amber-900/30 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-700 rounded-xl text-xs font-bold transition flex items-center gap-1.5">
+                        <i class="fa-solid fa-pen"></i> <span>Editar Nota</span>
+                    </button>
+                    <a id="fcViewerDownloadBtn" href="#" download="factura.pdf" class="px-3.5 py-1.5 bg-brand-600 hover:bg-brand-700 text-white rounded-xl text-xs font-bold shadow-sm transition flex items-center gap-1.5">
+                        <i class="fa-solid fa-download"></i> <span>Descargar PDF</span>
+                    </a>
+                    <button type="button" onclick="printFacturaFromViewer()" class="px-4 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold shadow-sm transition flex items-center gap-1.5">
+                        <i class="fa-solid fa-print"></i> <span>Imprimir</span>
+                    </button>
+                    <button type="button" onclick="closeFacturaPdfViewer()" class="p-1.5 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200">
+                        <i class="fa-solid fa-xmark text-lg"></i>
+                    </button>
+                </div>
+            </div>
+
+            <div class="flex-1 bg-gray-200 dark:bg-gray-900 relative overflow-y-auto p-4 sm:p-6 flex flex-col items-center">
+                <div id="fcViewerLoading" class="my-auto flex flex-col items-center gap-2 text-gray-500 dark:text-gray-400 text-xs font-semibold">
+                    <i class="fa-solid fa-spinner fa-spin text-2xl text-brand-600"></i>
+                    <span>Cargando documento PDF para revisión...</span>
+                </div>
+                <div id="fcViewerNoPdf" class="hidden my-auto text-center space-y-2 max-w-md bg-white dark:bg-gray-800 p-6 rounded-2xl border border-gray-200 dark:border-gray-700">
+                    <i class="fa-solid fa-file-circle-question text-3xl text-amber-500"></i>
+                    <p class="text-sm font-bold text-gray-800 dark:text-white">PDF no disponible localmente</p>
+                    <p class="text-xs text-gray-500 dark:text-gray-400">Esta factura no tiene un PDF adjunto o necesitas vincular la carpeta compartida del servidor para cargarlo.</p>
+                </div>
+                <div id="fcViewerPagesContainer" class="hidden w-full max-w-3xl flex flex-col items-center gap-5"></div>
+            </div>
         </div>
     </div>
 

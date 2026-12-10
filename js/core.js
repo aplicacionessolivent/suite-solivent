@@ -120,7 +120,8 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs
             { key: 'arbor', label: 'Reparaciones de ArborSystems', icon: 'fa-solid fa-syringe', sectionId: 'sectionArbor' },
             { key: 'maquinaria', label: 'Maquinaria y Vehículos', icon: 'fa-solid fa-tractor', sectionId: 'sectionMaquinaria' },
             { key: 'mantenimiento', label: 'Control de Horas Mantenimiento', icon: 'fa-solid fa-tree', sectionId: 'sectionMantenimiento' },
-            { key: 'proyectos', label: 'Gestión de Proyectos', icon: 'fa-solid fa-diagram-project', sectionId: 'sectionProyectos' }
+            { key: 'proyectos', label: 'Gestión de Proyectos', icon: 'fa-solid fa-diagram-project', sectionId: 'sectionProyectos' },
+            { key: 'facturas_compra', label: 'Facturas de Compra', icon: 'fa-solid fa-file-invoice-dollar', sectionId: 'sectionFacturasCompra' }
         ];
 
         let activeTabKey = 'home';
@@ -139,7 +140,8 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs
             { key: 'arbor', label: 'Reparaciones ArborSystems', sub: 'Partes de taller y catálogo de piezas', icon: 'fa-solid fa-syringe' },
             { key: 'maquinaria', label: 'Maquinaria y Vehículos', sub: 'Incidencias, inventario y vencimientos', icon: 'fa-solid fa-tractor' },
             { key: 'mantenimiento', label: 'Control Horas Mantenimiento', sub: 'Bolsa de horas, tarifas P1-P4 y partes', icon: 'fa-solid fa-tree' },
-            { key: 'proyectos', label: 'Gestión de Proyectos', sub: 'Obras, licitaciones, histórico y docs', icon: 'fa-solid fa-diagram-project' }
+            { key: 'proyectos', label: 'Gestión de Proyectos', sub: 'Obras, licitaciones, histórico y docs', icon: 'fa-solid fa-diagram-project' },
+            { key: 'facturas_compra', label: 'Facturas de Compra', sub: 'Registro, carpeta servidor y visor PDF', icon: 'fa-solid fa-file-invoice-dollar' }
         ];
 
         let draggedHomeKey = null;
@@ -543,6 +545,8 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs
                     proyectosUsers: getPrjUsers(),
                     proyectosDeletedUsersIds: getDeletedPrjUserIds(),
                     proyectosCatalogs: getPrjCatalogs(),
+                    facturasCompra: typeof getFacturasCompraList === 'function' ? getFacturasCompraList() : [],
+                    facturasCompraDeletedIds: typeof getDeletedFacturasCompraIds === 'function' ? getDeletedFacturasCompraIds() : [],
                     expeditionHistory: getExpeditionHistory(),
                     quickMessages: getQuickMessageTemplates(),
                     internalRecipients: getInternalRecipients(),
@@ -1212,7 +1216,8 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs
                             `• Partes Maquinaria: ${Array.isArray(d.maqPartes) ? d.maqPartes.length : 0}`,
                             `• Piezas ArborSystems: ${Array.isArray(d.arborPiecesCatalog) ? d.arborPiecesCatalog.length : 0}`,
                             `• Máquinas registradas: ${Array.isArray(d.maqCatalog) ? d.maqCatalog.length : 0}`,
-                            `• Contratos Mantenimiento: ${(d.mantenimientoState && Array.isArray(d.mantenimientoState.clients)) ? d.mantenimientoState.clients.length : 0}`
+                            `• Contratos Mantenimiento: ${(d.mantenimientoState && Array.isArray(d.mantenimientoState.clients)) ? d.mantenimientoState.clients.length : 0}`,
+                            `• Facturas de Compra: ${Array.isArray(d.facturasCompra) ? d.facturasCompra.length : 0}`
                         ].join('\n');
 
                         if (!confirm(`Se ha detectado una Copia de Seguridad General (${fechaStr}):\n\n${resumen}\n\n¿Deseas restaurar todos estos datos ahora?`)) {
@@ -1299,6 +1304,15 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs
                         if (d.proyectosCatalogs) {
                             localStorage.setItem('solivent_proyectos_catalogs_v1', JSON.stringify(d.proyectosCatalogs));
                             if (typeof mirrorCollectionToIDB === 'function') mirrorCollectionToIDB('solivent_proyectos_catalogs_v1', d.proyectosCatalogs);
+                        }
+                        if (Array.isArray(d.facturasCompraDeletedIds)) {
+                            localStorage.setItem('solivent_facturas_compra_deleted_v1', JSON.stringify(d.facturasCompraDeletedIds));
+                            if (typeof mirrorCollectionToIDB === 'function') mirrorCollectionToIDB('solivent_facturas_compra_deleted_v1', d.facturasCompraDeletedIds);
+                        }
+                        if (Array.isArray(d.facturasCompra) && d.facturasCompra.length > 0) {
+                            const mergedFc = mergeByIdSafe(typeof getFacturasCompraList === 'function' ? getFacturasCompraList() : [], d.facturasCompra);
+                            localStorage.setItem('solivent_facturas_compra_v1', JSON.stringify(mergedFc));
+                            if (typeof mirrorCollectionToIDB === 'function') mirrorCollectionToIDB('solivent_facturas_compra_v1', mergedFc);
                         }
                         if (Array.isArray(d.expeditionHistory) && d.expeditionHistory.length > 0) {
                             const mergedExp = mergeByIdSafe(getExpeditionHistory(), d.expeditionHistory);
@@ -1474,5 +1488,7 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs
                 initMantenimientoModule();
             } else if (tabKey === 'proyectos') {
                 initProjectsModule();
+            } else if (tabKey === 'facturas_compra') {
+                if (typeof initFacturasCompraModule === 'function') initFacturasCompraModule();
             }
         }
