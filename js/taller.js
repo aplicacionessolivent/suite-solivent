@@ -3080,9 +3080,20 @@ ${JSON.stringify(catalog)}`;
 
         async function triggerBackgroundMailAutoSync(forceThreadCheck = false) {
             if (window.location.protocol === 'file:') return;
-            if (!gmailAccessToken || Date.now() >= gmailTokenExpiresAt) {
-                updateMailConnectionUI(false);
-                return;
+            if (!gmailAccessToken || Date.now() >= (gmailTokenExpiresAt - 4 * 60 * 1000)) {
+                if (localStorage.getItem('solivent_gmail_was_connected') === '1') {
+                    try {
+                        await silentRefreshGmailToken();
+                    } catch (e) {
+                        if (!gmailAccessToken || Date.now() >= gmailTokenExpiresAt) {
+                            updateMailConnectionUI(false);
+                            return;
+                        }
+                    }
+                } else {
+                    updateMailConnectionUI(false);
+                    return;
+                }
             }
 
             try {

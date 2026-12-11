@@ -3,9 +3,22 @@
         const DEFAULT_GMAIL_CLIENT_ID = "905848196987-si2ial3ojss3is4cb67uu9d15pj8a0go.apps.googleusercontent.com";
         const GMAIL_SCOPES = "https://www.googleapis.com/auth/gmail.modify https://www.googleapis.com/auth/gmail.send";
 
+        const GMAIL_TAB_SYNC_CHANNEL = 'solivent_gmail_session_sync_v1';
+        let _gmailSessionChannel = null;
+        try {
+            if (typeof BroadcastChannel !== 'undefined') {
+                _gmailSessionChannel = new BroadcastChannel(GMAIL_TAB_SYNC_CHANNEL);
+            }
+        } catch (e) {}
+
         function loadStoredGmailToken() {
-            const tok = localStorage.getItem('solivent_gmail_token') || sessionStorage.getItem('solivent_gmail_token') || null;
-            const exp = parseInt(localStorage.getItem('solivent_gmail_token_exp') || sessionStorage.getItem('solivent_gmail_token_exp') || '0', 10);
+            // Limpiar cualquier token antiguo guardado en localStorage de versiones previas
+            try {
+                localStorage.removeItem('solivent_gmail_token');
+                localStorage.removeItem('solivent_gmail_token_exp');
+            } catch (e) {}
+            const tok = sessionStorage.getItem('solivent_gmail_token') || null;
+            const exp = parseInt(sessionStorage.getItem('solivent_gmail_token_exp') || '0', 10);
             if (tok && exp && Date.now() < exp) {
                 return { token: tok, expiresAt: exp };
             }
@@ -21,20 +34,27 @@
         let isSilentRefreshingGmail = false;
         let silentRefreshWaiters = [];
 
-        function setGmailSessionToken(token, expiresInSec = 3500) {
+        function setGmailSessionToken(token, expiresInSec = 3500, broadcastToTabs = true) {
             gmailAccessToken = token;
             gmailTokenExpiresAt = Date.now() + Math.max(300, (expiresInSec - 120)) * 1000;
             try {
-                localStorage.setItem('solivent_gmail_token', gmailAccessToken);
-                localStorage.setItem('solivent_gmail_token_exp', String(gmailTokenExpiresAt));
                 sessionStorage.setItem('solivent_gmail_token', gmailAccessToken);
                 sessionStorage.setItem('solivent_gmail_token_exp', String(gmailTokenExpiresAt));
                 localStorage.setItem('solivent_gmail_was_connected', '1');
             } catch (e) {}
+            if (broadcastToTabs && _gmailSessionChannel) {
+                try {
+                    _gmailSessionChannel.postMessage({
+                        type: 'GMAIL_TOKEN_UPDATED',
+                        token: gmailAccessToken,
+                        expiresAt: gmailTokenExpiresAt
+                    });
+                } catch (e) {}
+            }
             scheduleGmailSilentRefresh();
         }
 
-        function clearGmailSessionToken(forgetAutoLogin = false) {
+        function clearGmailSessionToken(forgetAutoLogin = false, broadcastToTabs = true) {
             gmailAccessToken = null;
             gmailTokenExpiresAt = 0;
             if (gmailSilentRefreshTimer) {
@@ -48,18 +68,61 @@
                 sessionStorage.removeItem('solivent_gmail_token_exp');
                 if (forgetAutoLogin) localStorage.removeItem('solivent_gmail_was_connected');
             } catch (e) {}
+            if (broadcastToTabs && _gmailSessionChannel && forgetAutoLogin) {
+                try {
+                    _gmailSessionChannel.postMessage({ type: 'GMAIL_TOKEN_CLEARED' });
+                } catch (e) {}
+            }
+        }
+
+        if (_gmailSessionChannel) {
+            _gmailSessionChannel.onmessage = (ev) => {
+                if (!ev || !ev.data) return;
+                if (ev.data.type === 'GMAIL_TOKEN_UPDATED' && ev.data.token && Date.now() < ev.data.expiresAt) {
+                    gmailAccessToken = ev.data.token;
+                    gmailTokenExpiresAt = ev.data.expiresAt;
+                    try {
+                        sessionStorage.setItem('solivent_gmail_token', gmailAccessToken);
+                        sessionStorage.setItem('solivent_gmail_token_exp', String(gmailTokenExpiresAt));
+                    } catch (e) {}
+                    scheduleGmailSilentRefresh();
+                    updateMailConnectionUI(true, currentConnectedMailAddress);
+                    refreshHomeMailBadge();
+                } else if (ev.data.type === 'GMAIL_TOKEN_CLEARED') {
+                    clearGmailSessionToken(false, false);
+                    updateMailConnectionUI(false);
+                } else if (ev.data.type === 'GMAIL_TOKEN_REQUEST') {
+                    if (gmailAccessToken && Date.now() < gmailTokenExpiresAt) {
+                        try {
+                            _gmailSessionChannel.postMessage({
+                                type: 'GMAIL_TOKEN_UPDATED',
+                                token: gmailAccessToken,
+                                expiresAt: gmailTokenExpiresAt
+                            });
+                        } catch (e) {}
+                    }
+                }
+            };
+            // Si abrimos una pestaña nueva dentro de la misma ventana del navegador, pedir el token vivo a las demás pestañas
+            if (!gmailAccessToken) {
+                try { _gmailSessionChannel.postMessage({ type: 'GMAIL_TOKEN_REQUEST' }); } catch (e) {}
+            }
         }
 
         function scheduleGmailSilentRefresh() {
             if (gmailSilentRefreshTimer) clearTimeout(gmailSilentRefreshTimer);
             if (!gmailAccessToken || !gmailTokenExpiresAt) return;
-            const delayMs = Math.max(15 * 1000, gmailTokenExpiresAt - Date.now() - 60 * 1000);
+            // Renovar preventivamente 5 minutos antes de caducar para que nunca expire mientras el navegador siga abierto
+            const delayMs = Math.max(15 * 1000, gmailTokenExpiresAt - Date.now() - 5 * 60 * 1000);
             gmailSilentRefreshTimer = setTimeout(async () => {
                 try {
                     await silentRefreshGmailToken();
                 } catch (e) {
-                    clearGmailSessionToken(false);
-                    updateMailConnectionUI(false);
+                    // Si el navegador bloqueó el iframe oculto en segundo plano, reintentar en 30s sin cerrar sesión visualmente
+                    if (gmailSilentRefreshTimer) clearTimeout(gmailSilentRefreshTimer);
+                    gmailSilentRefreshTimer = setTimeout(() => {
+                        silentRefreshGmailToken().catch(() => {});
+                    }, 30 * 1000);
                 }
             }, delayMs);
         }
@@ -87,9 +150,8 @@
                     reject(new Error('FILE_PROTOCOL'));
                     return;
                 }
-                // Comprobar primero si otra pestaña ya renovó el token en localStorage
                 const shared = loadStoredGmailToken();
-                if (shared.token && Date.now() < shared.expiresAt) {
+                if (shared.token && Date.now() < (shared.expiresAt - 60 * 1000)) {
                     gmailAccessToken = shared.token;
                     gmailTokenExpiresAt = shared.expiresAt;
                     scheduleGmailSilentRefresh();
@@ -114,7 +176,7 @@
                         const waiters = silentRefreshWaiters.splice(0);
                         waiters.forEach(w => w.reject(new Error('SILENT_REFRESH_TIMEOUT')));
                     }
-                }, 10000);
+                }, 12000);
 
                 client._silentSafetyTimeout = safetyTimeout;
                 try {
@@ -129,7 +191,6 @@
         }
 
         async function ensureValidGmailToken(allowInteractiveFallback = false) {
-            // Revisar primero si otra pestaña renovó el token en localStorage
             const shared = loadStoredGmailToken();
             if (shared.token && Date.now() < shared.expiresAt) {
                 gmailAccessToken = shared.token;
@@ -140,8 +201,18 @@
             if (gmailAccessToken && Date.now() < gmailTokenExpiresAt) {
                 return gmailAccessToken;
             }
-            if (allowInteractiveFallback && localStorage.getItem('solivent_gmail_was_connected') === '1') {
-                return await reconnectGmailOnUserClick();
+            // Intentar renovación silenciosa automática mientras el navegador esté abierto antes de darlo por caducado
+            if (localStorage.getItem('solivent_gmail_was_connected') === '1' && window.location.protocol !== 'file:') {
+                try {
+                    const refreshed = await silentRefreshGmailToken();
+                    if (refreshed) {
+                        updateMailConnectionUI(true, currentConnectedMailAddress);
+                        return refreshed;
+                    }
+                } catch (e) {}
+                if (allowInteractiveFallback) {
+                    return await reconnectGmailOnUserClick();
+                }
             }
             updateMailConnectionUI(false);
             throw new Error('AUTH_REQUIRED');
@@ -564,7 +635,13 @@
         }
 
         async function refreshHomeMailBadge(forceThreadCheck = false) {
-            if (!gmailAccessToken || Date.now() >= gmailTokenExpiresAt) return;
+            if (!gmailAccessToken || Date.now() >= gmailTokenExpiresAt) {
+                if (localStorage.getItem('solivent_gmail_was_connected') === '1' && window.location.protocol !== 'file:') {
+                    try { await silentRefreshGmailToken(); } catch (e) { return; }
+                } else {
+                    return;
+                }
+            }
             try {
                 const profile = await gmailApiFetch('/profile');
                 const newHistoryId = profile.historyId ? String(profile.historyId) : null;
