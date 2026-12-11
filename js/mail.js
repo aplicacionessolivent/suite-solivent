@@ -12,13 +12,8 @@
         } catch (e) {}
 
         function loadStoredGmailToken() {
-            // Limpiar cualquier token antiguo guardado en localStorage de versiones previas
-            try {
-                localStorage.removeItem('solivent_gmail_token');
-                localStorage.removeItem('solivent_gmail_token_exp');
-            } catch (e) {}
-            const tok = sessionStorage.getItem('solivent_gmail_token') || null;
-            const exp = parseInt(sessionStorage.getItem('solivent_gmail_token_exp') || '0', 10);
+            const tok = localStorage.getItem('solivent_gmail_token') || sessionStorage.getItem('solivent_gmail_token') || null;
+            const exp = parseInt(localStorage.getItem('solivent_gmail_token_exp') || sessionStorage.getItem('solivent_gmail_token_exp') || '0', 10);
             if (tok && exp && Date.now() < exp) {
                 return { token: tok, expiresAt: exp };
             }
@@ -38,6 +33,8 @@
             gmailAccessToken = token;
             gmailTokenExpiresAt = Date.now() + Math.max(300, (expiresInSec - 120)) * 1000;
             try {
+                localStorage.setItem('solivent_gmail_token', gmailAccessToken);
+                localStorage.setItem('solivent_gmail_token_exp', String(gmailTokenExpiresAt));
                 sessionStorage.setItem('solivent_gmail_token', gmailAccessToken);
                 sessionStorage.setItem('solivent_gmail_token_exp', String(gmailTokenExpiresAt));
                 localStorage.setItem('solivent_gmail_was_connected', '1');
