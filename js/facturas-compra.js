@@ -434,18 +434,22 @@ async function ensureFcFolderPermission(requestInteractive = false) {
     }
 }
 
-async function connectFacturasCompraFolder() {
+async function connectFacturasCompraFolder(forceChange = false) {
     if (!window.showDirectoryPicker) {
         alert('Tu navegador no admite acceso directo a carpetas locales o de red. Usa Google Chrome o Microsoft Edge.');
         return;
     }
     try {
-        if (fcRootDirHandle) {
-            const perm = await fcRootDirHandle.requestPermission({ mode: 'readwrite' });
-            if (perm === 'granted') {
-                updateFcServerStatusUI(true, fcRootDirHandle.name);
-                await syncFacturasCompraWithServer(true);
-                return;
+        // Solo reutilizar la carpeta actual si estaba pendiente de reconectar; si ya estaba conectada ("Cambiar Carpeta"), abrir selector siempre
+        if (!forceChange && fcRootDirHandle) {
+            const currentPerm = await fcRootDirHandle.queryPermission({ mode: 'readwrite' });
+            if (currentPerm !== 'granted') {
+                const perm = await fcRootDirHandle.requestPermission({ mode: 'readwrite' });
+                if (perm === 'granted') {
+                    updateFcServerStatusUI(true, fcRootDirHandle.name);
+                    await syncFacturasCompraWithServer(true);
+                    return;
+                }
             }
         }
         const handle = await window.showDirectoryPicker({ mode: 'readwrite' });
@@ -454,9 +458,13 @@ async function connectFacturasCompraFolder() {
             await saveFcDirHandleToIDB(handle);
             updateFcServerStatusUI(true, handle.name);
             await syncFacturasCompraWithServer(true);
+            showToast(`Carpeta vinculada: ${handle.name}`);
         }
     } catch (e) {
-        if (e.name !== 'AbortError') console.warn(e);
+        if (e.name !== 'AbortError') {
+            console.warn(e);
+            alert('No se pudo vincular la carpeta seleccionada: ' + (e.message || e));
+        }
     }
 }
 
@@ -489,7 +497,8 @@ async function storePdfInFcServerFolder(invId, uploadDate, fileBlob, origFileNam
 
     await saveFcPdfFallbackIDB(invId, storedFileName, fileBlob);
 
-    if (await ensureFcFolderPermission(false)) {
+    // Intentar asegurar permiso (interactivo si hace falta al subir archivo)
+    if (await ensureFcFolderPermission(true)) {
         try {
             const docsDir = await fcRootDirHandle.getDirectoryHandle(FC_DOCS_SUBFOLDER, { create: true });
             const yearDir = await docsDir.getDirectoryHandle(yearFolder, { create: true });
@@ -497,12 +506,22 @@ async function storePdfInFcServerFolder(invId, uploadDate, fileBlob, origFileNam
             const w = await fh.createWritable();
             await w.write(fileBlob);
             await w.close();
-            return { storedFileName, relativePath, yearFolder, savedInServer: true };
+            return { storedFileName, relativePath, yearFolder, savedInServer: true, serverError: '' };
         } catch (err) {
-            console.warn('No se pudo guardar el PDF en la carpeta de red:', err);
+            console.warn('No se pudo guardar el PDF en PDFs/Año, probando en raíz de carpeta:', err);
+            // Respaldo: intentar guardar directamente en la raíz de la carpeta vinculada por si el servidor restringe subcarpetas
+            try {
+                const fhRoot = await fcRootDirHandle.getFileHandle(storedFileName, { create: true });
+                const wRoot = await fhRoot.createWritable();
+                await wRoot.write(fileBlob);
+                await wRoot.close();
+                return { storedFileName, relativePath: storedFileName, yearFolder: '', savedInServer: true, serverError: '' };
+            } catch (errRoot) {
+                return { storedFileName, relativePath, yearFolder, savedInServer: false, serverError: err.message || 'Sin permisos de escritura en carpeta de red' };
+            }
         }
     }
-    return { storedFileName, relativePath, yearFolder, savedInServer: false };
+    return { storedFileName, relativePath, yearFolder, savedInServer: false, serverError: 'Carpeta de servidor no vinculada o sin permiso' };
 }
 
 async function loadPdfBlobForInvoice(invObj) {
@@ -785,10 +804,17 @@ async function handleFacturasPdfUpload(filesList) {
     fcCurrentPage = 1;
     renderFacturasCompra();
 
+    const savedServerCount = addedRecords.filter(r => r.savedInServer).length;
     if (await ensureFcFolderPermission(false)) {
         await syncFacturasCompraWithServer(false);
     }
-    showToast(`${addedRecords.length} factura(s) PDF subida(s) al circuito de revisión`);
+    if (savedServerCount === addedRecords.length && savedServerCount > 0) {
+        showToast(`${addedRecords.length} PDF(s) guardados en la carpeta "${fcRootDirHandle?.name || 'Servidor'}" ✓`);
+    } else if (fcRootDirHandle) {
+        alert(`Aviso: El registro se ha creado, pero Windows/Chrome no permitió escribir el archivo PDF físico en "${fcRootDirHandle.name}". Comprueba que tienes permisos de escritura en esa carpeta compartida.`);
+    } else {
+        showToast(`${addedRecords.length} factura(s) guardadas solo en local (vincula una carpeta servidor)`);
+    }
 }
 
 async function deleteFacturaCompra(fcId) {
