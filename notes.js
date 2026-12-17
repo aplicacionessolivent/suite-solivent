@@ -23,6 +23,7 @@
 
         function saveNotesData(data) {
             localStorage.setItem('solivent_notes', JSON.stringify(data));
+            if (typeof mirrorCollectionToIDB === 'function') mirrorCollectionToIDB('solivent_notes', data);
             notesList = data;
             renderNotes();
             updateCalendarEvents();

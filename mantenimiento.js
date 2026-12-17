@@ -119,6 +119,7 @@
         function mntSaveState() {
             localStorage.setItem('gardening_app_state_v2', JSON.stringify(mntAppState));
             if (typeof mirrorCollectionToIDB === 'function') mirrorCollectionToIDB('gardening_app_state_v2', mntAppState);
+            if (typeof triggerSilentFolderMirrorBackup === 'function') triggerSilentFolderMirrorBackup();
         }
 
         function mntGetCurrentClient() {

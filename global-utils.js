@@ -88,6 +88,10 @@
                             showToast('Inicia sesión en Proyectos para abrir el expediente');
                         }
                     }
+                } else if (subAction === 'factura_compra_view') {
+                    if (typeof openFacturaPdfViewer === 'function') {
+                        openFacturaPdfViewer(payload);
+                    }
                 }
             }, 60);
         }
@@ -100,7 +104,7 @@
             if (!q) {
                 container.innerHTML = `
                     <div class="text-center py-8 text-gray-400">
-                        Escribe cualquier término para buscar simultáneamente en <strong>Proyectos (e Histórico), Plataformas (y Notas/Operativa), Contactos, Expediciones, Notas, ArborSystems, Maquinaria y Mantenimiento</strong>.
+                        Escribe cualquier término para buscar simultáneamente en <strong>Facturas de Compra, Proyectos (e Histórico), Plataformas (y Notas/Operativa), Contactos, Expediciones, Notas, ArborSystems, Maquinaria y Mantenimiento</strong>.
                     </div>
                 `;
                 return;
@@ -304,6 +308,29 @@
                                         <div class="text-[11px] text-gray-500 truncate">${escapeHtml(item.sub)}</div>
                                     </div>
                                     <button type="button" onclick="navigateFromGlobalSearch('mantenimiento', 'mnt_contract', '${escapeJs(item.clientId)}')" class="px-2.5 py-1 bg-emerald-600 text-white rounded-lg font-bold text-[10px] flex-shrink-0">Abrir Bolsa</button>
+                                </div>
+                            `).join('')}
+                        </div>
+                    `);
+                }
+            }
+
+            // 7B. Facturas de Compra
+            if (modFilter === 'ALL' || modFilter === 'facturas_compra') {
+                const fcs = (typeof getFacturasCompraList === 'function' ? getFacturasCompraList() : []).filter(inv =>
+                    [inv.title, inv.pdfFileName, inv.notes, inv.uploadDate].some(v => v && String(v).toLowerCase().includes(q))
+                );
+                if (fcs.length > 0) {
+                    sections.push(`
+                        <div class="space-y-1.5">
+                            <div class="text-[11px] font-bold uppercase text-rose-600 dark:text-rose-400 flex items-center gap-1.5"><i class="fa-solid fa-file-invoice-dollar"></i> Facturas de Compra (${fcs.length})</div>
+                            ${fcs.slice(0, 5).map(inv => `
+                                <div class="flex items-center justify-between gap-2 p-2.5 bg-gray-50 dark:bg-gray-700/40 rounded-xl border border-gray-200 dark:border-gray-600">
+                                    <div class="min-w-0">
+                                        <div class="font-bold text-gray-900 dark:text-white truncate">${escapeHtml(inv.title || inv.pdfFileName || 'Factura PDF')}</div>
+                                        <div class="text-[11px] text-gray-500 truncate">${escapeHtml(inv.pdfFileName || '')} · ${escapeHtml(inv.uploadDate || '')}</div>
+                                    </div>
+                                    <button type="button" onclick="navigateFromGlobalSearch('facturas_compra', 'factura_compra_view', '${escapeJs(inv.id)}')" class="px-2.5 py-1 bg-brand-600 text-white rounded-lg font-bold text-[10px] flex-shrink-0">Ver PDF</button>
                                 </div>
                             `).join('')}
                         </div>
