@@ -244,6 +244,7 @@
         let currentMailQuery = '';
         let currentMailThreads = [];
         let activeMailThreadData = null;
+        const mailThreadCache = new Map();
         let mailThreadNewestFirst = true;
         let mailComposeAttachments = [];
         let gmailUserLabelsList = [];
@@ -593,7 +594,7 @@
             client.requestAccessToken({ prompt: promptMode });
         }
 
-        async function gmailApiFetch(path, options = {}, isRetry = false) {
+        async function gmailApiFetch(path, options = {}, isRetry = false, rateLimitAttempt = 0) {
             const allowInteractive = Boolean(options && options._userInitiated);
             const fetchOptions = { ...options };
             delete fetchOptions._userInitiated;
@@ -604,6 +605,18 @@
                 'Authorization': `Bearer ${gmailAccessToken}`
             });
             const res = await fetch(url, { ...fetchOptions, headers });
+            if (res.status === 429) {
+                const maxRetries = 3;
+                if (rateLimitAttempt < maxRetries) {
+                    const retryAfterHeader = res.headers.get('Retry-After');
+                    const parsedRetryAfter = retryAfterHeader ? parseFloat(retryAfterHeader) * 1000 : NaN;
+                    const backoffMs = Number.isFinite(parsedRetryAfter) && parsedRetryAfter > 0
+                        ? parsedRetryAfter
+                        : 1000 * Math.pow(2, rateLimitAttempt);
+                    await new Promise(resolve => setTimeout(resolve, backoffMs));
+                    return await gmailApiFetch(path, { ...fetchOptions, _userInitiated: allowInteractive }, isRetry, rateLimitAttempt + 1);
+                }
+            }
             if (res.status === 401) {
                 clearGmailSessionToken(false);
                 if (!isRetry) {
@@ -613,7 +626,7 @@
                         } else {
                             await silentRefreshGmailToken();
                         }
-                        return await gmailApiFetch(path, { ...fetchOptions, _userInitiated: false }, true);
+                        return await gmailApiFetch(path, { ...fetchOptions, _userInitiated: false }, true, rateLimitAttempt);
                     } catch (e) {}
                 }
                 updateMailConnectionUI(false);
@@ -1128,7 +1141,11 @@
             msgContainer.innerHTML = '<div class="p-8 text-center text-xs text-gray-400"><i class="fa-solid fa-spinner fa-spin text-brand-600 mr-1.5"></i> Cargando conversación...</div>';
 
             try {
-                const th = await gmailApiFetch(`/threads/${threadId}?format=full`, { _userInitiated: true });
+                let th = mailThreadCache.get(threadId);
+                if (!th) {
+                    th = await gmailApiFetch(`/threads/${threadId}?format=full`, { _userInitiated: true });
+                    mailThreadCache.set(threadId, th);
+                }
 
                 await gmailApiFetch(`/threads/${threadId}/modify`, {
                     method: 'POST',

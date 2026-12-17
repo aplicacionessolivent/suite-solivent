@@ -3101,21 +3101,31 @@ ${JSON.stringify(catalog)}`;
             } catch (e) {}
         }
 
-        // Sincronización automática periódica cada 30 segundos (solo con sesión activa, sin popups)
+        let lastFocusMailAutoSyncAt = 0;
+        const MAIL_AUTOSYNC_FOCUS_COOLDOWN_MS = 15 * 1000;
+
+        function triggerFocusMailAutoSync() {
+            const now = Date.now();
+            if (now - lastFocusMailAutoSyncAt < MAIL_AUTOSYNC_FOCUS_COOLDOWN_MS) return;
+            lastFocusMailAutoSyncAt = now;
+            triggerBackgroundMailAutoSync(true);
+        }
+
+        // Sincronización automática periódica cada 60 segundos (solo con sesión activa, sin popups)
         setInterval(() => {
             triggerBackgroundMailAutoSync(false);
-        }, 30 * 1000);
+        }, 60 * 1000);
 
-        // Sincronización inmediata al volver a la pestaña o ventana si hay sesión activa
+        // Sincronización inmediata al volver a la pestaña o ventana si hay sesión activa (con cooldown de 15 s)
         document.addEventListener('visibilitychange', () => {
             if (document.visibilityState === 'visible' && gmailAccessToken && Date.now() < gmailTokenExpiresAt) {
-                triggerBackgroundMailAutoSync(true);
+                triggerFocusMailAutoSync();
             }
         });
 
         window.addEventListener('focus', () => {
             if (gmailAccessToken && Date.now() < gmailTokenExpiresAt) {
-                triggerBackgroundMailAutoSync(true);
+                triggerFocusMailAutoSync();
             }
         });
 
