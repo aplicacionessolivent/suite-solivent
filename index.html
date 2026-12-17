@@ -2172,8 +2172,23 @@
                     </div>
                 </div>
 
+                <!-- Barra de conteo y selector de vista de Proyectos -->
+                <div class="flex flex-wrap items-center justify-between gap-2 px-1">
+                    <span class="text-xs text-gray-500 dark:text-gray-400 font-semibold">
+                        Total: <span id="projectsCount" class="font-bold text-brand-600 dark:text-brand-400">0</span> proyecto(s)
+                    </span>
+                    <div class="inline-flex rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 p-0.5" title="Cambiar modo de visualización">
+                        <button type="button" id="btnProjectsViewList" onclick="setProjectsViewMode('list')" class="px-2.5 py-1 rounded-md font-bold text-[11px] bg-brand-600 text-white transition flex items-center gap-1">
+                            <i class="fa-solid fa-list"></i> Lista Compacta
+                        </button>
+                        <button type="button" id="btnProjectsViewCards" onclick="setProjectsViewMode('cards')" class="px-2.5 py-1 rounded-md font-bold text-[11px] text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition flex items-center gap-1">
+                            <i class="fa-solid fa-grip"></i> Tarjetas
+                        </button>
+                    </div>
+                </div>
+
                 <!-- Listado de Proyectos -->
-                <div id="projectsGridContainer" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+                <div id="projectsGridContainer" class="bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700 shadow-sm overflow-x-auto"></div>
             </div>
         </div>
 
