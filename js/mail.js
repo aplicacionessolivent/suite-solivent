@@ -52,7 +52,9 @@
             const params = new URLSearchParams(window.location.search);
             const code = params.get('code');
             const state = params.get('state');
-            if (!code || state !== 'solivent_gmail_oauth') return false;
+            const expectedState = sessionStorage.getItem('solivent_gmail_oauth_state') || '';
+            if (!code || !state || (expectedState && state !== expectedState)) return false;
+            try { sessionStorage.removeItem('solivent_gmail_oauth_state'); } catch (e) {}
             try {
                 window.history.replaceState({}, document.title, window.location.pathname + window.location.hash);
             } catch (e) {}
@@ -84,6 +86,10 @@
         function startGmailWorkerOAuthLogin(forceAccountPicker = false) {
             const clientId = getGmailClientId();
             const redirectUri = getGmailRedirectUri();
+            const oauthState = (window.crypto && typeof window.crypto.randomUUID === 'function')
+                ? window.crypto.randomUUID()
+                : ('st_' + Date.now() + '_' + Math.random().toString(36).slice(2));
+            try { sessionStorage.setItem('solivent_gmail_oauth_state', oauthState); } catch (e) {}
             const params = new URLSearchParams({
                 client_id: clientId,
                 redirect_uri: redirectUri,
@@ -91,7 +97,7 @@
                 scope: GMAIL_SCOPES,
                 access_type: 'offline',
                 include_granted_scopes: 'true',
-                state: 'solivent_gmail_oauth',
+                state: oauthState,
                 prompt: forceAccountPicker ? 'select_account consent' : 'consent'
             });
             if (currentConnectedMailAddress) {
