@@ -2,6 +2,103 @@
         // =========================================================================
         const DEFAULT_GMAIL_CLIENT_ID = "905848196987-si2ial3ojss3is4cb67uu9d15pj8a0go.apps.googleusercontent.com";
         const GMAIL_SCOPES = "https://www.googleapis.com/auth/gmail.modify https://www.googleapis.com/auth/gmail.send";
+        const GMAIL_AUTH_WORKER_URL = "https://noisy-frog-ac9a.aplicacionessolivent.workers.dev";
+        const GMAIL_REFRESH_TOKEN_KEY = "solivent_gmail_refresh_token";
+
+        function getGmailRedirectUri() {
+            return window.location.origin + window.location.pathname;
+        }
+
+        function getStoredGmailRefreshToken() {
+            try { return localStorage.getItem(GMAIL_REFRESH_TOKEN_KEY) || ''; } catch (e) { return ''; }
+        }
+
+        function setStoredGmailRefreshToken(rt) {
+            try {
+                if (rt) localStorage.setItem(GMAIL_REFRESH_TOKEN_KEY, rt);
+            } catch (e) {}
+        }
+
+        function clearStoredGmailRefreshToken() {
+            try { localStorage.removeItem(GMAIL_REFRESH_TOKEN_KEY); } catch (e) {}
+        }
+
+        async function refreshGmailTokenViaWorker() {
+            const refreshToken = getStoredGmailRefreshToken();
+            if (!GMAIL_AUTH_WORKER_URL || !refreshToken) return null;
+            const res = await fetch(`${GMAIL_AUTH_WORKER_URL}/refresh`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ refresh_token: refreshToken })
+            });
+            if (!res.ok) {
+                if (res.status === 400 || res.status === 401) {
+                    clearStoredGmailRefreshToken();
+                }
+                throw new Error('WORKER_REFRESH_FAILED');
+            }
+            const data = await res.json();
+            if (data && data.access_token) {
+                const expiresIn = parseInt(data.expires_in || '3500', 10);
+                setGmailSessionToken(data.access_token, expiresIn);
+                if (data.refresh_token) setStoredGmailRefreshToken(data.refresh_token);
+                updateMailConnectionUI(true, currentConnectedMailAddress);
+                return data.access_token;
+            }
+            throw new Error('WORKER_NO_TOKEN');
+        }
+
+        async function handleGmailOAuthCodeCallback() {
+            const params = new URLSearchParams(window.location.search);
+            const code = params.get('code');
+            const state = params.get('state');
+            if (!code || state !== 'solivent_gmail_oauth') return false;
+            try {
+                window.history.replaceState({}, document.title, window.location.pathname + window.location.hash);
+            } catch (e) {}
+            try {
+                const res = await fetch(`${GMAIL_AUTH_WORKER_URL}/exchange`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ code, redirect_uri: getGmailRedirectUri() })
+                });
+                const data = await res.json();
+                if (res.ok && data.access_token) {
+                    if (data.refresh_token) setStoredGmailRefreshToken(data.refresh_token);
+                    const expiresIn = parseInt(data.expires_in || '3500', 10);
+                    setGmailSessionToken(data.access_token, expiresIn);
+                    updateMailConnectionUI(true, currentConnectedMailAddress);
+                    if (typeof showToast === 'function') showToast('Conectado permanentemente con Google Workspace');
+                    await refreshHomeMailBadge();
+                    if (typeof activeTabKey !== 'undefined' && activeTabKey === 'mail') {
+                        await loadMailThreads(false);
+                    }
+                    return true;
+                }
+            } catch (err) {
+                console.warn('Error intercambiando código OAuth con Worker:', err);
+            }
+            return false;
+        }
+
+        function startGmailWorkerOAuthLogin(forceAccountPicker = false) {
+            const clientId = getGmailClientId();
+            const redirectUri = getGmailRedirectUri();
+            const params = new URLSearchParams({
+                client_id: clientId,
+                redirect_uri: redirectUri,
+                response_type: 'code',
+                scope: GMAIL_SCOPES,
+                access_type: 'offline',
+                include_granted_scopes: 'true',
+                state: 'solivent_gmail_oauth',
+                prompt: forceAccountPicker ? 'select_account consent' : 'consent'
+            });
+            if (currentConnectedMailAddress) {
+                params.set('login_hint', currentConnectedMailAddress);
+            }
+            window.location.href = `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
+        }
 
         const GMAIL_TAB_SYNC_CHANNEL = 'solivent_gmail_session_sync_v1';
         let _gmailSessionChannel = null;
@@ -63,7 +160,7 @@
                 localStorage.removeItem('solivent_gmail_token_exp');
                 sessionStorage.removeItem('solivent_gmail_token');
                 sessionStorage.removeItem('solivent_gmail_token_exp');
-                if (forgetAutoLogin) localStorage.removeItem('solivent_gmail_was_connected');
+                if (forgetAutoLogin) { localStorage.removeItem('solivent_gmail_was_connected'); clearStoredGmailRefreshToken(); }
             } catch (e) {}
             if (broadcastToTabs && _gmailSessionChannel && forgetAutoLogin) {
                 try {
@@ -154,6 +251,18 @@
                     scheduleGmailSilentRefresh();
                     resolve(gmailAccessToken);
                     return;
+                }
+
+                if (GMAIL_AUTH_WORKER_URL && getStoredGmailRefreshToken()) {
+                    try {
+                        const tok = await refreshGmailTokenViaWorker();
+                        if (tok) {
+                            resolve(tok);
+                            return;
+                        }
+                    } catch (e) {
+                        console.warn('Fallo refresh vía Worker, intentando fallback:', e);
+                    }
                 }
 
                 let client = null;
@@ -581,6 +690,10 @@
         function connectGoogleMailOAuth(interactive = true, afterCallback = null, forceAccountPicker = false) {
             if (window.location.protocol === 'file:') {
                 alert('Para iniciar sesión con Google Workspace debes abrir la suite desde tu dirección web de GitHub Pages:\n\nhttps://aplicacionessolivent.github.io/suite-solivent/\n\n(Google bloquea el inicio de sesión OAuth desde archivos locales file:///)');
+                return;
+            }
+            if (interactive && GMAIL_AUTH_WORKER_URL) {
+                startGmailWorkerOAuthLogin(forceAccountPicker);
                 return;
             }
             const client = ensureGoogleTokenClient();
@@ -1917,6 +2030,7 @@
 
         // --- INICIALIZACIÓN GLOBAL ---
         document.addEventListener('DOMContentLoaded', function() {
+            handleGmailOAuthCodeCallback();
             try { renderHomeModules(); } catch (e) { console.error(e); }
         });
 
