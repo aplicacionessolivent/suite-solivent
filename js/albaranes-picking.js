@@ -269,6 +269,9 @@
         }
 
         function removeChkItem(index) {
+            const item = activeChecklistItems[index];
+            const desc = item && item.desc ? item.desc.slice(0, 50) : 'esta línea';
+            if (!confirm(`¿Quitar "${desc}" del checklist?`)) return;
             activeChecklistItems.splice(index, 1);
             renderChkItemsTable();
         }
@@ -1051,6 +1054,9 @@
         }
 
         function deleteExpeditionEntry(id) {
+            const entry = getExpeditionHistory().find(item => item.id === id);
+            if (!entry) return;
+            if (!confirm(`¿Eliminar del historial la expedición "${entry.docNum || ''}${entry.clientName ? ' - ' + entry.clientName : ''}"?`)) return;
             const list = getExpeditionHistory().filter(item => item.id !== id);
             idbDeleteFile('exp_pdf_' + id);
             saveExpeditionHistory(list);

@@ -229,12 +229,16 @@
 
         function removeAlbaran(id) {
             const item = albaranesList.find(i => i.id === id);
-            if (item && item.url) URL.revokeObjectURL(item.url);
+            if (!item) return;
+            if (!confirm(`¿Eliminar el albarán "${item.outName || item.originalName || 'seleccionado'}" de la lista?`)) return;
+            if (item.url) URL.revokeObjectURL(item.url);
             albaranesList = albaranesList.filter(i => i.id !== id);
             renderAlbaranList();
         }
 
         function clearAllAlbaranes() {
+            if (albaranesList.length === 0) return;
+            if (!confirm(`¿Vaciar los ${albaranesList.length} albarán(es) de la lista?`)) return;
             albaranesList.forEach(item => {
                 if (item.url) URL.revokeObjectURL(item.url);
             });

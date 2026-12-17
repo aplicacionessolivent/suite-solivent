@@ -1595,6 +1595,8 @@
         }
 
         async function removeLabelFromCurrentThread(labelId) {
+            const lbl = gmailUserLabelsList.find(l => l.id === labelId);
+            if (!confirm(`¿Quitar la etiqueta "${lbl ? lbl.name : 'seleccionada'}" de esta conversación?`)) return;
             await applyOrToggleLabelOnCurrentThread(labelId);
         }
 
@@ -1781,6 +1783,9 @@
         }
 
         function removeMailComposeAttachment(idx) {
+            const att = mailComposeAttachments[idx];
+            if (!att) return;
+            if (!confirm(`¿Quitar el archivo adjunto "${att.name || 'seleccionado'}" del correo?`)) return;
             mailComposeAttachments.splice(idx, 1);
             renderMailComposeAttachments();
         }

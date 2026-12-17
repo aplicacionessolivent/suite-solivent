@@ -130,6 +130,10 @@
             }
             const platforms = getPlatforms();
             const count = platforms.filter(p => (p.group || 'General') === groupName).length;
+            const confirmMsg = count > 0
+                ? `¿Eliminar el grupo "${groupName}"?\n\nLas ${count} plataforma(s) que contiene se moverán al grupo "General".`
+                : `¿Eliminar el grupo "${groupName}"?`;
+            if (!confirm(confirmMsg)) return;
             let groups = getGroups().filter(g => g !== groupName);
             saveGroups(groups);
 
