@@ -340,10 +340,42 @@
 
     // Filtros y paginación por listado (estilo otros módulos de la suite)
     const ui = {
+        calendario: { responsable: 'ALL' }, // 'ALL' | 'MINE' | '<nombre responsable>'
         personal: { search: '', rol: 'ALL', categoria: 'ALL', sort: 'nombre_asc', page: 1, size: 10 },
-        asignaciones: { search: '', turno: 'ALL', sort: 'fecha_desc', page: 1, size: 10 },
+        asignaciones: { search: '', turno: 'ALL', responsable: 'ALL', sort: 'fecha_desc', page: 1, size: 10 },
         imprevistos: { search: '', page: 1, size: 10 }
     };
+
+    function getResponsablesList() {
+        const list = (state.personal || [])
+            .filter(p => p.rol === 'Responsable')
+            .map(p => p.nombre)
+            .filter(Boolean);
+        // Also include any custom author saved in syncMeta or used in existing tasks
+        if (syncMeta && syncMeta.author && !list.includes(syncMeta.author)) {
+            list.push(syncMeta.author);
+        }
+        (state.asignaciones || []).forEach(a => {
+            if (a.responsable && !list.includes(a.responsable)) list.push(a.responsable);
+        });
+        return list;
+    }
+
+    function matchesResponsableFilter(asig, filterVal) {
+        if (!filterVal || filterVal === 'ALL') return true;
+        if (filterVal === 'MINE') {
+            const me = (syncMeta && syncMeta.author ? syncMeta.author.trim() : '');
+            if (!me) return true;
+            return (asig.responsable || '').trim().toLowerCase() === me.toLowerCase();
+        }
+        return (asig.responsable || '').trim().toLowerCase() === filterVal.trim().toLowerCase();
+    }
+
+    function getResponsableBadgeHtml(nombre) {
+        if (!nombre) return '';
+        const initials = nombre.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('');
+        return `<span title="Responsable: ${esc(nombre)}" class="inline-flex items-center px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 dark:bg-indigo-900/50 dark:text-indigo-200 text-[9px] font-bold shrink-0">${esc(initials || nombre.slice(0,2))}</span>`;
+    }
 
     function saveState(skipMarkDirty) {
         try {
@@ -855,7 +887,15 @@
                             <button type="button" onclick="planGoToday()" class="px-2.5 py-1 rounded bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 text-xs font-medium">
                                 Hoy
                             </button>
-                            <span class="ml-2 inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-200">
+                            <select onchange="planSetCalResponsable(this.value)" title="Filtrar calendario por responsable"
+                                class="ml-2 px-2.5 py-1 rounded-lg border border-indigo-300 dark:border-indigo-700 bg-indigo-50/70 dark:bg-indigo-950/40 text-xs font-semibold text-indigo-900 dark:text-indigo-200">
+                                <option value="ALL" ${ui.calendario.responsable === 'ALL' ? 'selected' : ''}>Vista: Todos los responsables</option>
+                                ${syncMeta && syncMeta.author ? `<option value="MINE" ${ui.calendario.responsable === 'MINE' ? 'selected' : ''}>Mi planificación (${esc(syncMeta.author)})</option>` : ''}
+                                ${getResponsablesList().filter(r => !syncMeta || !syncMeta.author || r.toLowerCase() !== syncMeta.author.toLowerCase()).map(r => `
+                                    <option value="${esc(r)}" ${ui.calendario.responsable === r ? 'selected' : ''}>${esc(r)}</option>
+                                `).join('')}
+                            </select>
+                            <span class="ml-1 inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-200">
                                 <i class="fa-solid fa-clock mr-1"></i>Base L–V 7:30–15:30 · Almuerzo flexible 30 min
                             </span>
                         </div>
@@ -933,7 +973,7 @@
                                     <div class="text-[11px] text-gray-600 dark:text-gray-300 mt-1">${t.badge}</div>
                                 </td>
                                 ${days.map(d => {
-                                    const items = state.asignaciones.filter(a => a.fecha === d.iso && a.turno === t.key);
+                                    const items = state.asignaciones.filter(a => a.fecha === d.iso && a.turno === t.key && matchesResponsableFilter(a, ui.calendario.responsable));
                                     return `
                                         <td class="p-1.5 align-top border border-gray-200 dark:border-gray-700 min-h-[110px]">
                                             <div class="space-y-1.5">
@@ -947,7 +987,10 @@
                                                         <div onclick="planOpenAsignacionModal('${a.id}')" class="plan-task-card cursor-pointer rounded-lg p-2 bg-gray-50 dark:bg-gray-900/60 hover:bg-sky-50 dark:hover:bg-sky-950/40 border border-gray-200 dark:border-gray-700 transition text-left">
                                                             <div class="flex items-start justify-between gap-1">
                                                                 <span class="font-semibold text-xs text-gray-900 dark:text-white leading-tight">${esc(a.titulo)}</span>
-                                                                ${hasAlerts ? '<span title="Alertas saltadas" class="text-[10px] text-amber-600">⚠</span>' : ''}
+                                                                <div class="flex items-center gap-1 shrink-0">
+                                                                    ${a.responsable ? getResponsableBadgeHtml(a.responsable) : ''}
+                                                                    ${hasAlerts ? '<span title="Alertas saltadas" class="text-[10px] text-amber-600">⚠</span>' : ''}
+                                                                </div>
                                                             </div>
                                                             ${(a.horaInicio || a.horaFin) ? `<div class="text-[10px] font-semibold text-sky-700 dark:text-sky-300 mt-0.5"><i class="fa-regular fa-clock mr-0.5"></i>${esc(a.horaInicio || '—')}–${esc(a.horaFin || '—')}</div>` : ''}
                                                             ${(a.ubicacion || a.mapsUrl) ? `<div class="text-[10px] text-rose-600 dark:text-rose-400 mt-0.5 truncate" title="${esc(a.ubicacion || a.mapsUrl)}"><a href="${esc(a.mapsUrl || ('https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(a.ubicacion)))}" target="_blank" rel="noopener" onclick="event.stopPropagation()" class="hover:underline"><i class="fa-solid fa-location-dot mr-0.5"></i>${esc(a.ubicacion || 'Ver en Maps')}</a></div>` : ''}
@@ -1101,6 +1144,7 @@
 
         let filtered = state.asignaciones.filter(a => {
             if (cfg.turno !== 'ALL' && a.turno !== cfg.turno) return false;
+            if (!matchesResponsableFilter(a, cfg.responsable)) return false;
             if (q) {
                 const names = (a.operariosIds || []).map(id => state.personal.find(x => x.id === id)?.nombre || '').join(' ');
                 const hay = `${a.titulo} ${a.ubicacion || ''} ${a.fecha} ${a.turno} ${a.vehiculo} ${names} ${(a.requisitos || []).join(' ')} ${a.notas}`.toLowerCase();
@@ -1135,6 +1179,11 @@
                         <i class="fa-solid fa-magnifying-glass absolute left-2.5 top-2.5 text-gray-400"></i>
                         <input id="planSearchInput_asignaciones" type="text" value="${esc(cfg.search)}" oninput="planUpdateFilter('asignaciones','search',this.value)" placeholder="Buscar obra, persona, vehículo..." class="w-full pl-8 pr-2.5 py-1.5 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800">
                     </div>
+                    <select onchange="planUpdateFilter('asignaciones','responsable',this.value)" class="px-2.5 py-1.5 rounded-lg border border-indigo-300 dark:border-indigo-700 bg-white dark:bg-gray-800 font-semibold">
+                        <option value="ALL" ${cfg.responsable === 'ALL' ? 'selected' : ''}>Todos los responsables</option>
+                        ${syncMeta && syncMeta.author ? `<option value="MINE" ${cfg.responsable === 'MINE' ? 'selected' : ''}>Mías (${esc(syncMeta.author)})</option>` : ''}
+                        ${getResponsablesList().filter(r => !syncMeta || !syncMeta.author || r.toLowerCase() !== syncMeta.author.toLowerCase()).map(r => `<option value="${esc(r)}" ${cfg.responsable === r ? 'selected' : ''}>${esc(r)}</option>`).join('')}
+                    </select>
                     <select onchange="planUpdateFilter('asignaciones','turno',this.value)" class="px-2.5 py-1.5 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 font-semibold">
                         <option value="ALL" ${cfg.turno === 'ALL' ? 'selected' : ''}>Todos los Turnos</option>
                         <option value="manana" ${cfg.turno === 'manana' ? 'selected' : ''}>Mañana</option>
@@ -1349,6 +1398,7 @@
             ubicacion: existing.ubicacion || '',
             mapsUrl: existing.mapsUrl || '',
             puntoSalida: existing.puntoSalida || '',
+            responsable: existing.responsable || (syncMeta && syncMeta.author ? syncMeta.author : ''),
             recurrencia: existing.recurrencia || 'ninguna',
             diaMes: existing.diaMes || '',
             ajusteNoLaborable: existing.ajusteNoLaborable || 'siguiente'
@@ -1362,6 +1412,7 @@
             ubicacion: '',
             mapsUrl: '',
             puntoSalida: '',
+            responsable: (syncMeta && syncMeta.author ? syncMeta.author : ''),
             recurrencia: 'ninguna',
             diaMes: '',
             ajusteNoLaborable: 'siguiente',
@@ -1383,9 +1434,18 @@
                     </div>
 
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
-                        <div class="md:col-span-2">
-                            <label class="block text-xs font-semibold mb-1">Obra / Cliente / Tarea *</label>
-                            <input id="planAsigTitulo" type="text" value="${esc(data.titulo)}" placeholder="Ej: Poda Parque Central" class="w-full px-3 py-1.5 rounded-lg border border-gray-300 dark:border-gray-600 dark:bg-gray-900">
+                        <div class="md:col-span-2 grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            <div class="sm:col-span-2">
+                                <label class="block text-xs font-semibold mb-1">Obra / Cliente / Tarea *</label>
+                                <input id="planAsigTitulo" type="text" value="${esc(data.titulo)}" placeholder="Ej: Poda Parque Central" class="w-full px-3 py-1.5 rounded-lg border border-gray-300 dark:border-gray-600 dark:bg-gray-900">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold mb-1"><i class="fa-solid fa-user-tie text-indigo-500 mr-1"></i>Responsable</label>
+                                <select id="planAsigResponsable" class="w-full px-3 py-1.5 rounded-lg border border-gray-300 dark:border-gray-600 dark:bg-gray-900">
+                                    <option value="">— Sin asignar —</option>
+                                    ${getResponsablesList().map(r => `<option value="${esc(r)}" ${(data.responsable || '').toLowerCase() === r.toLowerCase() ? 'selected' : ''}>${esc(r)}</option>`).join('')}
+                                </select>
+                            </div>
                         </div>
                         <div class="md:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-3">
                             <div>
@@ -1524,6 +1584,7 @@
         const payload = {
             id: existingId || ('asig_' + Date.now()),
             titulo,
+            responsable: (document.getElementById('planAsigResponsable')?.value || '').trim(),
             fecha: document.getElementById('planAsigFecha').value || state.weekStart,
             turno: document.getElementById('planAsigTurno').value || 'manana',
             horaInicio: document.getElementById('planAsigHoraInicio').value || '',
@@ -2185,6 +2246,10 @@
             pendingConflictRemote = null;
             syncWithWorker('force-push');
         }
+    };
+    window.planSetCalResponsable = function (val) {
+        ui.calendario.responsable = val || 'ALL';
+        renderModule();
     };
     window.planSetSubView = function (v) {
         activeSubView = v;
