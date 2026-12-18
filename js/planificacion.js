@@ -443,10 +443,10 @@
                         </div>
 
                         <div class="flex flex-wrap items-center gap-2">
-                            <button type="button" onclick="planOpenOptimizarRutasModal()"
+                            <button type="button" onclick="planOpenOptimizarModal('rutas')"
                                 class="px-3 py-1.5 rounded-lg text-sm font-semibold bg-teal-600 hover:bg-teal-700 text-white shadow-sm transition"
-                                title="Agrupar paradas por día y vehículo y abrir ruta multipunto en Google Maps">
-                                <i class="fa-solid fa-route mr-1"></i>Optimizar rutas
+                                title="Optimizar planificación por rutas, vehículos, equipo, seguridad o lluvia">
+                                <i class="fa-solid fa-wand-magic-sparkles mr-1"></i>Optimizar
                             </button>
                             <button type="button" onclick="planOpenImprevistoModal()"
                                 class="px-3 py-1.5 rounded-lg text-sm font-semibold bg-amber-500 hover:bg-amber-600 text-white shadow-sm transition">
@@ -1224,38 +1224,25 @@
         `;
     }
 
-    function openOptimizarRutasModal() {
+    let activeOptTab = 'rutas';
+
+    function openOptimizarModal(tab) {
+        if (tab) activeOptTab = tab;
         const root = document.getElementById('planModalRoot');
         if (!root) return;
 
         const days = getVisibleDays();
         const dayIsoSet = new Set(days.map(d => d.iso));
-
-        // Gather all assignments in the visible week that have a location or mapsUrl
         const weekAsigs = state.asignaciones.filter(a => dayIsoSet.has(a.fecha));
-        const grouped = {};
-        weekAsigs.forEach(a => {
-            const loc = (a.ubicacion || '').trim();
-            if (!loc && !a.mapsUrl) return;
-            const vehKey = a.vehiculo ? a.vehiculo : 'Sin vehículo asignado';
-            const groupKey = `${a.fecha}__${vehKey}`;
-            if (!grouped[groupKey]) {
-                grouped[groupKey] = {
-                    fecha: a.fecha,
-                    vehiculo: vehKey,
-                    items: []
-                };
-            }
-            grouped[groupKey].items.push(a);
-        });
+        const turnos = getVisibleTurnos();
 
-        const groups = Object.values(grouped).sort((a, b) =>
-            a.fecha.localeCompare(b.fecha) || a.vehiculo.localeCompare(b.vehiculo, 'es')
-        );
-
-        groups.forEach(g => {
-            g.items.sort((x, y) => (x.horaInicio || '99:99').localeCompare(y.horaInicio || '99:99'));
-        });
+        const tabs = [
+            { key: 'rutas', label: 'Rutas', icon: 'fa-route' },
+            { key: 'vehiculos', label: 'Vehículos', icon: 'fa-truck' },
+            { key: 'equipo', label: 'Equipo', icon: 'fa-users' },
+            { key: 'seguridad', label: 'Seguridad y req.', icon: 'fa-shield-halved' },
+            { key: 'lluvia', label: 'Lluvia / Plan B', icon: 'fa-cloud-rain' }
+        ];
 
         const buildMapsRouteUrl = (items) => {
             const stops = items.map(it => (it.ubicacion || '').trim()).filter(Boolean);
@@ -1271,61 +1258,306 @@
             return url;
         };
 
+        let bodyHtml = '';
+
+        // --- PESTAÑA 1: RUTAS ---
+        if (activeOptTab === 'rutas') {
+            const grouped = {};
+            weekAsigs.forEach(a => {
+                const loc = (a.ubicacion || '').trim();
+                if (!loc && !a.mapsUrl) return;
+                const vehKey = a.vehiculo ? a.vehiculo : 'Sin vehículo asignado';
+                const groupKey = `${a.fecha}__${vehKey}`;
+                if (!grouped[groupKey]) grouped[groupKey] = { fecha: a.fecha, vehiculo: vehKey, items: [] };
+                grouped[groupKey].items.push(a);
+            });
+            const groups = Object.values(grouped).sort((a, b) =>
+                a.fecha.localeCompare(b.fecha) || a.vehiculo.localeCompare(b.vehiculo, 'es')
+            );
+            groups.forEach(g => g.items.sort((x, y) => (x.horaInicio || '99:99').localeCompare(y.horaInicio || '99:99')));
+
+            bodyHtml = groups.length ? `
+                <div class="space-y-3">
+                    ${groups.map(g => {
+                        const routeUrl = buildMapsRouteUrl(g.items);
+                        const stopsWithLoc = g.items.filter(it => (it.ubicacion || '').trim()).length;
+                        return `
+                            <div class="p-3.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900/40 space-y-2.5">
+                                <div class="flex flex-wrap items-center justify-between gap-2">
+                                    <div class="flex items-center gap-2">
+                                        <span class="px-2 py-0.5 rounded bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-200 font-mono text-xs font-bold">${esc(formatShortES(g.fecha))}</span>
+                                        <span class="font-bold text-sm text-gray-900 dark:text-white"><i class="fa-solid fa-truck text-indigo-500 mr-1"></i>${esc(g.vehiculo)}</span>
+                                        <span class="text-xs text-gray-500">(${g.items.length} ${g.items.length === 1 ? 'parada' : 'paradas'})</span>
+                                    </div>
+                                    ${routeUrl ? `
+                                        <a href="${esc(routeUrl)}" target="_blank" rel="noopener"
+                                            class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-teal-600 hover:bg-teal-700 text-white shadow-sm transition inline-flex items-center gap-1.5">
+                                            <i class="fa-solid fa-diamond-turn-right"></i>${stopsWithLoc > 1 ? 'Abrir ruta multipunto en Maps' : 'Abrir en Google Maps'}
+                                        </a>
+                                    ` : ''}
+                                </div>
+                                <ol class="list-decimal list-inside space-y-1 text-xs text-gray-700 dark:text-gray-300">
+                                    ${g.items.map(it => {
+                                        const names = (it.operariosIds || []).map(id => state.personal.find(p => p.id === id)?.nombre || '').filter(Boolean);
+                                        return `
+                                            <li>
+                                                <span class="font-mono text-sky-700 dark:text-sky-300 font-semibold">${esc(it.horaInicio || '—')}–${esc(it.horaFin || '—')}</span>
+                                                · <strong>${esc(it.titulo)}</strong>
+                                                ${it.ubicacion ? `— <span class="text-rose-600 dark:text-rose-400"><i class="fa-solid fa-location-dot mr-0.5"></i>${esc(it.ubicacion)}</span>` : '— <span class="italic text-gray-400">Solo enlace Maps</span>'}
+                                                ${names.length ? `<span class="text-gray-500"> (${esc(names.join(', '))})</span>` : ''}
+                                            </li>
+                                        `;
+                                    }).join('')}
+                                </ol>
+                            </div>
+                        `;
+                    }).join('')}
+                </div>
+            ` : `
+                <div class="p-8 text-center text-sm text-gray-500 bg-gray-50 dark:bg-gray-900/40 rounded-xl border border-dashed border-gray-300 dark:border-gray-600">
+                    <i class="fa-solid fa-map-location-dot text-3xl text-gray-300 dark:text-gray-600 mb-2"></i>
+                    <p class="font-semibold text-gray-700 dark:text-gray-300">No hay asignaciones con ubicación en esta semana.</p>
+                    <p class="text-xs mt-1">Añade una <strong>Ubicación / Dirección</strong> o un enlace de Google Maps a tus tareas para generar rutas multipunto.</p>
+                </div>
+            `;
+        }
+
+        // --- PESTAÑA 2: VEHÍCULOS ---
+        else if (activeOptTab === 'vehiculos') {
+            const sinVehiculo = weekAsigs.filter(a => !a.vehiculo);
+            const slots = [];
+            days.forEach(d => {
+                turnos.forEach(t => {
+                    const slotAsigs = weekAsigs.filter(a => a.fecha === d.iso && a.turno === t.key);
+                    if (!slotAsigs.length) return;
+                    const usedCounts = {};
+                    slotAsigs.forEach(a => {
+                        if (a.vehiculo) usedCounts[a.vehiculo] = (usedCounts[a.vehiculo] || 0) + 1;
+                    });
+                    const conflictos = Object.entries(usedCounts).filter(([, c]) => c > 1);
+                    const libres = state.vehiculos.filter(v => !usedCounts[v]);
+                    slots.push({ day: d, turno: t, slotAsigs, conflictos, libres, usedCounts });
+                });
+            });
+
+            bodyHtml = `
+                <div class="space-y-4">
+                    ${sinVehiculo.length ? `
+                        <div class="p-3 rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 space-y-2">
+                            <div class="text-xs font-bold text-amber-800 dark:text-amber-200">
+                                <i class="fa-solid fa-triangle-exclamation mr-1"></i>Asignaciones sin vehículo en esta semana (${sinVehiculo.length})
+                            </div>
+                            <div class="space-y-1">
+                                ${sinVehiculo.map(a => `
+                                    <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-gray-800 dark:text-gray-200 bg-white/70 dark:bg-gray-800/70 px-2.5 py-1.5 rounded-lg">
+                                        <span><strong>${esc(formatShortES(a.fecha))}</strong> (${esc(a.turno)}) · ${esc(a.titulo)}</span>
+                                        <button type="button" onclick="planOpenAsignacionModal('${a.id}')" class="px-2 py-0.5 rounded bg-indigo-600 text-white text-[11px] font-semibold">Asignar</button>
+                                    </div>
+                                `).join('')}
+                            </div>
+                        </div>
+                    ` : ''}
+
+                    ${slots.length ? `
+                        <div class="space-y-2.5">
+                            ${slots.map(s => `
+                                <div class="p-3 rounded-xl border ${s.conflictos.length ? 'border-red-300 dark:border-red-800 bg-red-50/40 dark:bg-red-950/20' : 'border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900/40'} space-y-2">
+                                    <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                                        <span class="font-bold text-gray-900 dark:text-white">${esc(s.day.label)} ${esc(s.day.shortDate)} · ${esc(s.turno.label)}</span>
+                                        <span class="text-[11px] font-semibold ${s.conflictos.length ? 'text-red-700 dark:text-red-300' : 'text-emerald-700 dark:text-emerald-300'}">
+                                            ${s.conflictos.length ? `⚠ ${s.conflictos.length} vehículo(s) duplicado(s)` : '✓ Sin solapamientos'}
+                                        </span>
+                                    </div>
+                                    ${s.conflictos.length ? `
+                                        <div class="text-xs text-red-700 dark:text-red-300">
+                                            Duplicados: ${s.conflictos.map(([v, c]) => `<strong>${esc(v)}</strong> (${c}x)`).join(', ')}
+                                        </div>
+                                    ` : ''}
+                                    <div class="flex flex-wrap gap-1.5 text-[11px]">
+                                        ${s.libres.length
+                                            ? `<span class="text-gray-500 font-semibold mr-1">Libres:</span>` + s.libres.map(v => `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200">${esc(v)}</span>`).join('')
+                                            : `<span class="text-amber-700 dark:text-amber-300 italic">No quedan vehículos libres en este turno.</span>`
+                                        }
+                                    </div>
+                                </div>
+                            `).join('')}
+                        </div>
+                    ` : `
+                        <div class="p-8 text-center text-sm text-gray-500 bg-gray-50 dark:bg-gray-900/40 rounded-xl border border-dashed border-gray-300 dark:border-gray-600">
+                            No hay asignaciones en la semana visible para analizar vehículos.
+                        </div>
+                    `}
+                </div>
+            `;
+        }
+
+        // --- PESTAÑA 3: EQUIPO ---
+        else if (activeOptTab === 'equipo') {
+            const counts = {};
+            state.personal.forEach(p => { counts[p.id] = 0; });
+            weekAsigs.forEach(a => {
+                (a.operariosIds || []).forEach(id => {
+                    if (counts[id] !== undefined) counts[id] += 1;
+                });
+            });
+            const solapes = [];
+            days.forEach(d => {
+                turnos.forEach(t => {
+                    const slotAsigs = weekAsigs.filter(a => a.fecha === d.iso && a.turno === t.key);
+                    const pMap = {};
+                    slotAsigs.forEach(a => {
+                        (a.operariosIds || []).forEach(id => {
+                            if (!pMap[id]) pMap[id] = [];
+                            pMap[id].push(a.titulo);
+                        });
+                    });
+                    Object.entries(pMap).forEach(([pid, titles]) => {
+                        if (titles.length > 1) {
+                            const per = state.personal.find(p => p.id === pid);
+                            solapes.push({ nombre: per ? per.nombre : pid, fecha: d.shortDate, turno: t.key, titles });
+                        }
+                    });
+                });
+            });
+            const orderedPersonal = [...state.personal].sort((a, b) => (counts[b.id] || 0) - (counts[a.id] || 0) || a.nombre.localeCompare(b.nombre, 'es'));
+
+            bodyHtml = `
+                <div class="space-y-4">
+                    ${solapes.length ? `
+                        <div class="p-3 rounded-xl border border-red-300 dark:border-red-800 bg-red-50/50 dark:bg-red-950/30 space-y-1.5">
+                            <div class="text-xs font-bold text-red-800 dark:text-red-200"><i class="fa-solid fa-triangle-exclamation mr-1"></i>Solapamientos de personal (${solapes.length})</div>
+                            ${solapes.map(s => `
+                                <div class="text-xs text-red-900 dark:text-red-100">
+                                    <strong>${esc(s.nombre)}</strong> · ${esc(s.fecha)} (${esc(s.turno)}) — en: ${esc(s.titles.join(' / '))}
+                                </div>
+                            `).join('')}
+                        </div>
+                    ` : `
+                        <div class="p-3 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/60 dark:bg-emerald-950/20 text-xs font-semibold text-emerald-800 dark:text-emerald-200">
+                            ✓ Sin solapamientos de personal en la semana visible.
+                        </div>
+                    `}
+
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-xs border-collapse">
+                            <thead>
+                                <tr class="bg-gray-50 dark:bg-gray-900/50 text-left text-gray-600 dark:text-gray-300">
+                                    <th class="p-2 border border-gray-200 dark:border-gray-700">Nombre</th>
+                                    <th class="p-2 border border-gray-200 dark:border-gray-700">Rol / Categoría</th>
+                                    <th class="p-2 border border-gray-200 dark:border-gray-700 text-center">Tareas esta semana</th>
+                                    <th class="p-2 border border-gray-200 dark:border-gray-700">Vehículo habitual</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                ${orderedPersonal.map(p => {
+                                    const c = counts[p.id] || 0;
+                                    const badge = c === 0 ? 'bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300' : (c >= 6 ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200' : 'bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-200');
+                                    return `
+                                        <tr>
+                                            <td class="p-2 border border-gray-200 dark:border-gray-700 font-medium text-gray-900 dark:text-white">${esc(p.nombre)}</td>
+                                            <td class="p-2 border border-gray-200 dark:border-gray-700">${esc(p.rol)} · ${esc(p.categoria)}</td>
+                                            <td class="p-2 border border-gray-200 dark:border-gray-700 text-center"><span class="px-2 py-0.5 rounded-full font-bold ${badge}">${c}</span></td>
+                                            <td class="p-2 border border-gray-200 dark:border-gray-700">${p.vehiculo ? esc(p.vehiculo) : '—'}</td>
+                                        </tr>
+                                    `;
+                                }).join('')}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            `;
+        }
+
+        // --- PESTAÑA 4: SEGURIDAD Y REQUISITOS ---
+        else if (activeOptTab === 'seguridad') {
+            const conAlertas = weekAsigs.map(a => ({ asig: a, alerts: checkAlerts(a) })).filter(x => x.alerts.length > 0);
+            bodyHtml = conAlertas.length ? `
+                <div class="space-y-2.5">
+                    ${conAlertas.map(({ asig, alerts }) => `
+                        <div class="p-3 rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50/60 dark:bg-amber-950/30 space-y-1.5">
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <span class="font-bold text-xs text-gray-900 dark:text-white">
+                                    ${esc(formatShortES(asig.fecha))} (${esc(asig.turno)}) · ${esc(asig.titulo)}
+                                </span>
+                                <button type="button" onclick="planOpenAsignacionModal('${asig.id}')" class="px-2.5 py-1 rounded bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-semibold">Revisar</button>
+                            </div>
+                            <ul class="list-disc list-inside text-xs text-amber-900 dark:text-amber-100 space-y-0.5">
+                                ${alerts.map(al => `<li>${esc(al)}</li>`).join('')}
+                            </ul>
+                        </div>
+                    `).join('')}
+                </div>
+            ` : `
+                <div class="p-8 text-center text-sm text-emerald-700 dark:text-emerald-300 bg-emerald-50/50 dark:bg-emerald-950/20 rounded-xl border border-emerald-200 dark:border-emerald-800">
+                    <i class="fa-solid fa-shield-check text-3xl mb-2"></i>
+                    <p class="font-bold">Todas las asignaciones de esta semana cumplen requisitos y seguridad.</p>
+                </div>
+            `;
+        }
+
+        // --- PESTAÑA 5: LLUVIA / PLAN B ---
+        else if (activeOptTab === 'lluvia') {
+            const sensibles = weekAsigs.filter(a => (a.requisitos || []).includes('Sensible a la lluvia'));
+            const persLiberado = new Set();
+            const vehLiberados = new Set();
+            sensibles.forEach(a => {
+                (a.operariosIds || []).forEach(id => persLiberado.add(id));
+                if (a.vehiculo) vehLiberados.add(a.vehiculo);
+            });
+
+            bodyHtml = sensibles.length ? `
+                <div class="space-y-3">
+                    <div class="p-3 rounded-xl bg-sky-50 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-800 text-xs text-sky-900 dark:text-sky-100 flex flex-wrap items-center justify-between gap-2">
+                        <span><strong>${sensibles.length} tarea(s) sensible(s) a la lluvia</strong> en esta semana.</span>
+                        <span>Si se aplazan, se liberan <strong>${persLiberado.size} persona(s)</strong> y <strong>${vehLiberados.size} vehículo(s)</strong>.</span>
+                    </div>
+                    <div class="space-y-2">
+                        ${sensibles.map(a => {
+                            const names = (a.operariosIds || []).map(id => state.personal.find(p => p.id === id)?.nombre || '').filter(Boolean);
+                            return `
+                                <div class="p-3 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900/40 flex flex-wrap items-center justify-between gap-2 text-xs">
+                                    <div>
+                                        <div class="font-bold text-gray-900 dark:text-white">${esc(formatShortES(a.fecha))} (${esc(a.turno)}) · ${esc(a.titulo)}</div>
+                                        <div class="text-gray-600 dark:text-gray-300 mt-0.5">
+                                            ${a.vehiculo ? `<i class="fa-solid fa-truck mr-1 text-indigo-500"></i>${esc(a.vehiculo)} · ` : ''}
+                                            ${names.length ? esc(names.join(', ')) : 'Sin personal'}
+                                        </div>
+                                    </div>
+                                    <button type="button" onclick="planOpenAsignacionModal('${a.id}')" class="px-3 py-1 rounded bg-sky-600 hover:bg-sky-700 text-white font-semibold">Reprogramar</button>
+                                </div>
+                            `;
+                        }).join('')}
+                    </div>
+                </div>
+            ` : `
+                <div class="p-8 text-center text-sm text-gray-500 bg-gray-50 dark:bg-gray-900/40 rounded-xl border border-dashed border-gray-300 dark:border-gray-600">
+                    <i class="fa-solid fa-sun text-3xl text-amber-400 mb-2"></i>
+                    <p class="font-semibold text-gray-700 dark:text-gray-300">No hay tareas marcadas como «Sensible a la lluvia» en esta semana.</p>
+                </div>
+            `;
+        }
+
         root.innerHTML = `
             <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onclick="if(event.target===this) planCloseModal()">
-                <div class="bg-white dark:bg-gray-800 rounded-xl shadow-xl w-full max-w-3xl max-h-[90vh] overflow-y-auto p-5 space-y-4">
+                <div class="bg-white dark:bg-gray-800 rounded-xl shadow-xl w-full max-w-4xl max-h-[90vh] overflow-y-auto p-5 space-y-4">
                     <div class="flex items-center justify-between border-b border-gray-100 dark:border-gray-700 pb-3">
                         <div>
-                            <h3 class="font-bold text-lg text-gray-900 dark:text-white"><i class="fa-solid fa-route text-teal-600 mr-1.5"></i>Optimizar Rutas de la Semana</h3>
-                            <p class="text-xs text-gray-500">Agrupación automática por día y vehículo con paradas ordenadas por hora de inicio.</p>
+                            <h3 class="font-bold text-lg text-gray-900 dark:text-white"><i class="fa-solid fa-wand-magic-sparkles text-teal-600 mr-1.5"></i>Optimizar Planificación Semanal</h3>
+                            <p class="text-xs text-gray-500">Analiza la semana visible desde cinco criterios distintos.</p>
                         </div>
                         <button type="button" onclick="planCloseModal()" class="text-gray-400 hover:text-gray-600 text-xl">&times;</button>
                     </div>
 
-                    ${groups.length ? `
-                        <div class="space-y-3">
-                            ${groups.map(g => {
-                                const routeUrl = buildMapsRouteUrl(g.items);
-                                const stopsWithLoc = g.items.filter(it => (it.ubicacion || '').trim()).length;
-                                return `
-                                    <div class="p-3.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900/40 space-y-2.5">
-                                        <div class="flex flex-wrap items-center justify-between gap-2">
-                                            <div class="flex items-center gap-2">
-                                                <span class="px-2 py-0.5 rounded bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-200 font-mono text-xs font-bold">${esc(formatShortES(g.fecha))}</span>
-                                                <span class="font-bold text-sm text-gray-900 dark:text-white"><i class="fa-solid fa-truck text-indigo-500 mr-1"></i>${esc(g.vehiculo)}</span>
-                                                <span class="text-xs text-gray-500">(${g.items.length} ${g.items.length === 1 ? 'parada' : 'paradas'})</span>
-                                            </div>
-                                            ${routeUrl ? `
-                                                <a href="${esc(routeUrl)}" target="_blank" rel="noopener"
-                                                    class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-teal-600 hover:bg-teal-700 text-white shadow-sm transition inline-flex items-center gap-1.5">
-                                                    <i class="fa-solid fa-diamond-turn-right"></i>${stopsWithLoc > 1 ? 'Abrir ruta multipunto en Maps' : 'Abrir en Google Maps'}
-                                                </a>
-                                            ` : ''}
-                                        </div>
-                                        <ol class="list-decimal list-inside space-y-1 text-xs text-gray-700 dark:text-gray-300">
-                                            ${g.items.map(it => {
-                                                const names = (it.operariosIds || []).map(id => state.personal.find(p => p.id === id)?.nombre || '').filter(Boolean);
-                                                return `
-                                                    <li>
-                                                        <span class="font-mono text-sky-700 dark:text-sky-300 font-semibold">${esc(it.horaInicio || '—')}–${esc(it.horaFin || '—')}</span>
-                                                        · <strong>${esc(it.titulo)}</strong>
-                                                        ${it.ubicacion ? `— <span class="text-rose-600 dark:text-rose-400"><i class="fa-solid fa-location-dot mr-0.5"></i>${esc(it.ubicacion)}</span>` : '— <span class="italic text-gray-400">Solo enlace Maps</span>'}
-                                                        ${names.length ? `<span class="text-gray-500"> (${esc(names.join(', '))})</span>` : ''}
-                                                    </li>
-                                                `;
-                                            }).join('')}
-                                        </ol>
-                                    </div>
-                                `;
-                            }).join('')}
-                        </div>
-                    ` : `
-                        <div class="p-8 text-center text-sm text-gray-500 bg-gray-50 dark:bg-gray-900/40 rounded-xl border border-dashed border-gray-300 dark:border-gray-600">
-                            <i class="fa-solid fa-map-location-dot text-3xl text-gray-300 dark:text-gray-600 mb-2"></i>
-                            <p class="font-semibold text-gray-700 dark:text-gray-300">No hay asignaciones con ubicación en esta semana.</p>
-                            <p class="text-xs mt-1">Añade una <strong>Ubicación / Dirección</strong> o un enlace de Google Maps a tus tareas para generar rutas multipunto aquí.</p>
-                        </div>
-                    `}
+                    <div class="flex flex-wrap gap-1.5 border-b border-gray-100 dark:border-gray-700 pb-3">
+                        ${tabs.map(t => `
+                            <button type="button" onclick="planOpenOptimizarModal('${t.key}')"
+                                class="px-3 py-1.5 rounded-lg text-xs font-semibold transition ${activeOptTab === t.key ? 'bg-teal-600 text-white shadow-sm' : 'bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-200'}">
+                                <i class="fa-solid ${t.icon} mr-1"></i>${t.label}
+                            </button>
+                        `).join('')}
+                    </div>
+
+                    <div>${bodyHtml}</div>
 
                     <div class="flex justify-end pt-2 border-t border-gray-100 dark:border-gray-700">
                         <button type="button" onclick="planCloseModal()" class="px-4 py-1.5 rounded-lg text-sm font-semibold bg-gray-100 dark:bg-gray-700 hover:bg-gray-200">Cerrar</button>
@@ -1510,7 +1742,8 @@
         renderModule();
     };
     window.planOpenImprevistoModal = openImprevistoModal;
-    window.planOpenOptimizarRutasModal = openOptimizarRutasModal;
+    window.planOpenOptimizarModal = openOptimizarModal;
+    window.planOpenOptimizarRutasModal = () => openOptimizarModal("rutas");
     window.planAddImprevisto = function () {
         const nombre = document.getElementById('planNewImpNombre').value.trim();
         if (!nombre) return;
