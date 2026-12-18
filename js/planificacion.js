@@ -5,6 +5,26 @@
 
 (function () {
     const STORAGE_KEY = 'suite_planificacion_cuadrillas_v2';
+    const DEFAULT_BASE_ORIGEN = 'Ronda Auguste y Louis Lumière, 31, 46980 Paterna, Valencia';
+    const DEFAULT_BASE_MAPS_URL = 'https://www.google.com/maps/place/Sol+I+Vent+Paisatges+SL/@39.551733,-0.4713472,845m/data=!3m2!1e3!4b1!4m6!3m5!1s0xd604545cd1c9727:0x61b6c605a4bfe6be!8m2!3d39.551733!4d-0.4713472!16s%2Fg%2F1tfhhr8s?entry=ttu&g_ep=EgoyMDI2MTIxNS4wIKXMDSoASAFQAw%3D%3D';
+
+    // Festivos laborales 2026 (Nacionales + Comunitat Valenciana; editables y ampliables con fiestas locales/convenio)
+    const DEFAULT_FESTIVOS = [
+        { fecha: '2026-01-01', nombre: 'Año Nuevo', tipo: 'Nacional' },
+        { fecha: '2026-01-06', nombre: 'Epifanía del Señor', tipo: 'Nacional' },
+        { fecha: '2026-03-19', nombre: 'San José', tipo: 'Autonómico (CV)' },
+        { fecha: '2026-04-03', nombre: 'Viernes Santo', tipo: 'Nacional' },
+        { fecha: '2026-04-06', nombre: 'Lunes de Pascua', tipo: 'Autonómico (CV)' },
+        { fecha: '2026-05-01', nombre: 'Fiesta del Trabajo', tipo: 'Nacional' },
+        { fecha: '2026-06-24', nombre: 'San Juan', tipo: 'Autonómico (CV)' },
+        { fecha: '2026-08-15', nombre: 'Asunción de la Virgen', tipo: 'Nacional' },
+        { fecha: '2026-10-09', nombre: 'Día de la Comunitat Valenciana', tipo: 'Autonómico (CV)' },
+        { fecha: '2026-10-12', nombre: 'Fiesta Nacional de España', tipo: 'Nacional' },
+        { fecha: '2026-11-01', nombre: 'Todos los Santos', tipo: 'Nacional' },
+        { fecha: '2026-12-06', nombre: 'Día de la Constitución', tipo: 'Nacional' },
+        { fecha: '2026-12-08', nombre: 'Inmaculada Concepción', tipo: 'Nacional' },
+        { fecha: '2026-12-25', nombre: 'Natividad del Señor', tipo: 'Nacional' }
+    ];
 
     const DEFAULT_ROLES = [
         'Responsable',
@@ -104,6 +124,97 @@
         return formatISO(d);
     }
 
+    function isFestivo(iso) {
+        return (state.festivos || []).find(f => f.fecha === iso) || null;
+    }
+
+    function isNonWorkingDay(iso) {
+        const d = new Date(iso + 'T00:00:00');
+        const dow = d.getDay(); // 0=Dom, 6=Sáb
+        if (dow === 0 || dow === 6) return { reason: dow === 0 ? 'Domingo' : 'Sábado' };
+        const fest = isFestivo(iso);
+        if (fest) return { reason: 'Festivo: ' + fest.nombre };
+        return null;
+    }
+
+    function nextWorkingDay(iso, direction) {
+        // direction: 1 (siguiente laborable) o -1 (anterior laborable)
+        const dir = direction === -1 ? -1 : 1;
+        let cur = iso;
+        for (let i = 0; i < 31; i++) {
+            if (!isNonWorkingDay(cur)) return cur;
+            cur = addDays(cur, dir);
+        }
+        return iso;
+    }
+
+    function getLastDayOfMonth(year, month0) {
+        return new Date(year, month0 + 1, 0).getDate();
+    }
+
+    function expandRecurringOccurrences(asig, fromIso, toIso) {
+        // Returns array of { fecha, movedFrom, reason }
+        const rec = asig.recurrencia || 'ninguna';
+        if (rec === 'ninguna') return [];
+        const results = [];
+        const adjustDir = asig.ajusteNoLaborable === 'anterior' ? -1 : 1;
+        const baseStart = new Date(asig.fecha + 'T00:00:00');
+        const fromD = new Date(fromIso + 'T00:00:00');
+        const toD = new Date(toIso + 'T00:00:00');
+
+        const pushDate = (candIso) => {
+            if (candIso === asig.fecha) return; // already exists as base
+            let finalIso = candIso;
+            let movedFrom = null;
+            let reason = '';
+            const nwd = isNonWorkingDay(candIso);
+            if (nwd) {
+                finalIso = nextWorkingDay(candIso, adjustDir);
+                movedFrom = candIso;
+                reason = nwd.reason;
+            }
+            if (finalIso >= fromIso && finalIso <= toIso) {
+                results.push({ fecha: finalIso, movedFrom, reason });
+            }
+        };
+
+        if (rec === 'semanal') {
+            let cur = new Date(baseStart);
+            cur.setDate(cur.getDate() + 7);
+            while (cur <= toD) {
+                if (cur >= addDaysDate(fromD, -7)) pushDate(formatISO(cur));
+                cur.setDate(cur.getDate() + 7);
+            }
+        } else if (rec === 'quincenal') {
+            let cur = new Date(baseStart);
+            cur.setDate(cur.getDate() + 14);
+            while (cur <= toD) {
+                if (cur >= addDaysDate(fromD, -7)) pushDate(formatISO(cur));
+                cur.setDate(cur.getDate() + 14);
+            }
+        } else if (rec === 'mensual') {
+            const targetDay = Number(asig.diaMes) || baseStart.getDate();
+            let y = baseStart.getFullYear();
+            let m = baseStart.getMonth() + 1;
+            for (let i = 0; i < 24; i++) {
+                if (m > 11) { m = 0; y++; }
+                const dim = getLastDayOfMonth(y, m);
+                const day = Math.min(targetDay, dim);
+                const cand = new Date(y, m, day);
+                if (cand > new Date(toD.getTime() + 7 * 86400000)) break;
+                pushDate(formatISO(cand));
+                m++;
+            }
+        }
+        return results;
+    }
+
+    function addDaysDate(d, days) {
+        const nd = new Date(d);
+        nd.setDate(nd.getDate() + days);
+        return nd;
+    }
+
     function formatShortES(iso) {
         const d = new Date(iso + 'T00:00:00');
         return d.toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit' });
@@ -159,6 +270,9 @@
                     showNoche: Boolean(parsed.showNoche),
                     showFindes: Boolean(parsed.showFindes),
                     forceVehiculos: Boolean(parsed.forceVehiculos),
+                    baseOrigen: typeof parsed.baseOrigen === 'string' && parsed.baseOrigen.trim() ? parsed.baseOrigen.trim() : DEFAULT_BASE_ORIGEN,
+                    roundTripRuta: parsed.roundTripRuta !== undefined ? Boolean(parsed.roundTripRuta) : true,
+                    festivos: Array.isArray(parsed.festivos) ? parsed.festivos : JSON.parse(JSON.stringify(DEFAULT_FESTIVOS)),
                     roles,
                     categorias,
                     personal,
@@ -178,6 +292,9 @@
             showNoche: false,
             showFindes: false,
             forceVehiculos: false,
+            baseOrigen: DEFAULT_BASE_ORIGEN,
+            roundTripRuta: true,
+            festivos: JSON.parse(JSON.stringify(DEFAULT_FESTIVOS)),
             roles: [...DEFAULT_ROLES],
             categorias: [...DEFAULT_CATEGORIAS],
             personal: JSON.parse(JSON.stringify(DEFAULT_PERSONAL)),
@@ -895,6 +1012,29 @@
                         Forzar disponibilidad de vehículos (mantiene el aviso suave pero permite doblar uso)
                     </label>
                 </div>
+                <!-- Festivos Laborales y Locales (Convenio Jardinería) -->
+                <div class="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-4 space-y-3 md:col-span-2">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h3 class="font-bold text-gray-900 dark:text-white"><i class="fa-regular fa-calendar-xmark text-rose-500 mr-1.5"></i>Festivos Laborales (Convenio Jardinería + Fiestas Locales)</h3>
+                            <p class="text-[11px] text-gray-500">Las tareas recurrentes nunca se generarán en sábado, domingo ni en ninguno de estos días festivos.</p>
+                        </div>
+                        <button type="button" onclick="planResetFestivosDefault()" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-gray-100 dark:bg-gray-700 hover:bg-gray-200">Restaurar 2026 (CV/Nacional)</button>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                        <input id="planNewFestFecha" type="date" class="px-3 py-1.5 text-sm rounded-lg border border-gray-300 dark:border-gray-600 dark:bg-gray-900">
+                        <input id="planNewFestNombre" type="text" placeholder="Ej: Fiestas de Paterna / Convenio" class="sm:col-span-2 px-3 py-1.5 text-sm rounded-lg border border-gray-300 dark:border-gray-600 dark:bg-gray-900">
+                        <button type="button" onclick="planAddFestivo()" class="px-3 py-1.5 rounded-lg text-sm font-semibold bg-rose-600 hover:bg-rose-700 text-white">Añadir festivo</button>
+                    </div>
+                    <div class="flex flex-wrap gap-2 max-h-40 overflow-y-auto pt-1">
+                        ${(state.festivos || []).slice().sort((a,b) => a.fecha.localeCompare(b.fecha)).map((f, i) => `
+                            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs bg-rose-50 text-rose-800 border border-rose-200 dark:bg-rose-950/40 dark:text-rose-200 dark:border-rose-800">
+                                <span class="font-mono font-bold">${esc(formatShortES(f.fecha))}</span> ${esc(f.nombre)}
+                                <button type="button" onclick="planRemoveFestivo('${esc(f.fecha)}')" class="hover:text-red-600 font-bold">&times;</button>
+                            </span>
+                        `).join('')}
+                    </div>
+                </div>
             </div>
         `;
     }
@@ -919,7 +1059,11 @@
             horaInicio: existing.horaInicio || defT.inicio,
             horaFin: existing.horaFin || defT.fin,
             ubicacion: existing.ubicacion || '',
-            mapsUrl: existing.mapsUrl || ''
+            mapsUrl: existing.mapsUrl || '',
+            puntoSalida: existing.puntoSalida || '',
+            recurrencia: existing.recurrencia || 'ninguna',
+            diaMes: existing.diaMes || '',
+            ajusteNoLaborable: existing.ajusteNoLaborable || 'siguiente'
         } : {
             id: '',
             titulo: '',
@@ -929,6 +1073,10 @@
             horaFin: defT.fin,
             ubicacion: '',
             mapsUrl: '',
+            puntoSalida: '',
+            recurrencia: 'ninguna',
+            diaMes: '',
+            ajusteNoLaborable: 'siguiente',
             minOp: 1,
             maxOp: 6,
             vehiculo: '',
@@ -959,6 +1107,10 @@
                             <div>
                                 <label class="block text-xs font-semibold mb-1"><i class="fa-solid fa-map-location-dot text-sky-600 mr-1"></i>Enlace Google Maps (opcional)</label>
                                 <input id="planAsigMapsUrl" type="url" value="${esc(data.mapsUrl || '')}" placeholder="https://maps.google.com/..." class="w-full px-3 py-1.5 rounded-lg border border-gray-300 dark:border-gray-600 dark:bg-gray-900">
+                            </div>
+                            <div class="md:col-span-2">
+                                <label class="block text-xs font-semibold mb-1"><i class="fa-solid fa-flag-checkered text-teal-600 mr-1"></i>Salida distinta a la base (excepción opcional)</label>
+                                <input id="planAsigPuntoSalida" type="text" value="${esc(data.puntoSalida || '')}" placeholder="Dejar vacío para salir desde ${esc(state.baseOrigen || DEFAULT_BASE_ORIGEN)}" class="w-full px-3 py-1.5 rounded-lg border border-gray-300 dark:border-gray-600 dark:bg-gray-900">
                             </div>
                         </div>
                         <div>
@@ -1020,6 +1172,31 @@
                                 `).join('')}
                             </div>
                         </div>
+                        <div class="md:col-span-2 p-3 rounded-lg bg-sky-50/60 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-800 space-y-2">
+                            <div class="text-xs font-bold text-sky-900 dark:text-sky-200"><i class="fa-solid fa-repeat mr-1"></i>Recurrencia (evita sábados, domingos y festivos)</div>
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                <div>
+                                    <label class="block text-[11px] font-semibold mb-0.5">Repetición</label>
+                                    <select id="planAsigRecurrencia" class="w-full px-2.5 py-1.5 text-xs rounded-lg border border-gray-300 dark:border-gray-600 dark:bg-gray-900">
+                                        <option value="ninguna" ${data.recurrencia === 'ninguna' ? 'selected' : ''}>Puntual (sin repetición)</option>
+                                        <option value="semanal" ${data.recurrencia === 'semanal' ? 'selected' : ''}>Semanal</option>
+                                        <option value="quincenal" ${data.recurrencia === 'quincenal' ? 'selected' : ''}>Quincenal (14 días)</option>
+                                        <option value="mensual" ${data.recurrencia === 'mensual' ? 'selected' : ''}>Mensual (día fijo)</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] font-semibold mb-0.5">Día del mes (si mensual)</label>
+                                    <input id="planAsigDiaMes" type="number" min="1" max="31" value="${esc(data.diaMes || '')}" placeholder="Ej: 15" class="w-full px-2.5 py-1.5 text-xs rounded-lg border border-gray-300 dark:border-gray-600 dark:bg-gray-900">
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] font-semibold mb-0.5">Si cae en Sáb/Dom/Festivo</label>
+                                    <select id="planAsigAjusteNoLab" class="w-full px-2.5 py-1.5 text-xs rounded-lg border border-gray-300 dark:border-gray-600 dark:bg-gray-900">
+                                        <option value="siguiente" ${data.ajusteNoLaborable !== 'anterior' ? 'selected' : ''}>Pasar al siguiente laborable</option>
+                                        <option value="anterior" ${data.ajusteNoLaborable === 'anterior' ? 'selected' : ''}>Adelantar al laborable anterior</option>
+                                    </select>
+                                </div>
+                            </div>
+                        </div>
                         <div class="md:col-span-2">
                             <label class="block text-xs font-semibold mb-1">Notas</label>
                             <input id="planAsigNotas" type="text" value="${esc(data.notas || '')}" class="w-full px-3 py-1.5 rounded-lg border border-gray-300 dark:border-gray-600 dark:bg-gray-900">
@@ -1065,6 +1242,10 @@
             horaFin: document.getElementById('planAsigHoraFin').value || '',
             ubicacion: (document.getElementById('planAsigUbicacion')?.value || '').trim(),
             mapsUrl: (document.getElementById('planAsigMapsUrl')?.value || '').trim(),
+            puntoSalida: (document.getElementById('planAsigPuntoSalida')?.value || '').trim(),
+            recurrencia: document.getElementById('planAsigRecurrencia')?.value || 'ninguna',
+            diaMes: document.getElementById('planAsigDiaMes')?.value ? Number(document.getElementById('planAsigDiaMes').value) : '',
+            ajusteNoLaborable: document.getElementById('planAsigAjusteNoLab')?.value || 'siguiente',
             minOp: Number(document.getElementById('planAsigMin').value) || 0,
             maxOp: Number(document.getElementById('planAsigMax').value) || 0,
             vehiculo: document.getElementById('planAsigVeh').value || '',
@@ -1225,6 +1406,31 @@
     }
 
     let activeOptTab = 'rutas';
+    let optRangeMode = 'semana'; // 'dia' | 'semana' | 'mes' | 'rango'
+    let optRangeFrom = '';
+    let optRangeTo = '';
+
+    function getOptRange() {
+        const todayIso = formatISO(new Date());
+        if (optRangeMode === 'dia') {
+            const d = optRangeFrom || state.weekStart || todayIso;
+            return { from: d, to: d };
+        }
+        if (optRangeMode === 'mes') {
+            const base = new Date((optRangeFrom || state.weekStart || todayIso) + 'T00:00:00');
+            const first = new Date(base.getFullYear(), base.getMonth(), 1);
+            const last = new Date(base.getFullYear(), base.getMonth() + 1, 0);
+            return { from: formatISO(first), to: formatISO(last) };
+        }
+        if (optRangeMode === 'rango') {
+            const f = optRangeFrom || state.weekStart || todayIso;
+            const t = optRangeTo || addDays(f, 14);
+            return { from: f <= t ? f : t, to: f <= t ? t : f };
+        }
+        // semana
+        const days = getVisibleDays();
+        return { from: days[0].iso, to: days[days.length - 1].iso };
+    }
 
     function openOptimizarModal(tab) {
         if (tab) activeOptTab = tab;
@@ -1232,8 +1438,8 @@
         if (!root) return;
 
         const days = getVisibleDays();
-        const dayIsoSet = new Set(days.map(d => d.iso));
-        const weekAsigs = state.asignaciones.filter(a => dayIsoSet.has(a.fecha));
+        const optRange = getOptRange();
+        const weekAsigs = state.asignaciones.filter(a => a.fecha >= optRange.from && a.fecha <= optRange.to);
         const turnos = getVisibleTurnos();
 
         const tabs = [
@@ -1244,15 +1450,29 @@
             { key: 'lluvia', label: 'Lluvia / Plan B', icon: 'fa-cloud-rain' }
         ];
 
+        const baseOrigenVal = (state.baseOrigen || DEFAULT_BASE_ORIGEN).trim();
+        const isRoundTrip = Boolean(state.roundTripRuta);
+
         const buildMapsRouteUrl = (items) => {
             const stops = items.map(it => (it.ubicacion || '').trim()).filter(Boolean);
+            const exceptionOrigin = items.map(it => (it.puntoSalida || '').trim()).find(Boolean) || '';
+            const originAddr = exceptionOrigin || baseOrigenVal;
             if (stops.length === 0) return '';
-            if (stops.length === 1) {
-                return items[0].mapsUrl || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(stops[0])}`;
+            if (!originAddr) {
+                if (stops.length === 1) {
+                    return items[0].mapsUrl || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(stops[0])}`;
+                }
+                const origin = encodeURIComponent(stops[0]);
+                const destination = encodeURIComponent(stops[stops.length - 1]);
+                const waypoints = stops.slice(1, -1).map(s => encodeURIComponent(s)).join('|');
+                let url = `https://www.google.com/maps/dir/?api=1&travelmode=driving&origin=${origin}&destination=${destination}`;
+                if (waypoints) url += `&waypoints=${waypoints}`;
+                return url;
             }
-            const origin = encodeURIComponent(stops[0]);
-            const destination = encodeURIComponent(stops[stops.length - 1]);
-            const waypoints = stops.slice(1, -1).map(s => encodeURIComponent(s)).join('|');
+            const origin = encodeURIComponent(originAddr);
+            const destination = isRoundTrip ? encodeURIComponent(originAddr) : encodeURIComponent(stops[stops.length - 1]);
+            const midStops = isRoundTrip ? stops : stops.slice(0, -1);
+            const waypoints = midStops.map(s => encodeURIComponent(s)).join('|');
             let url = `https://www.google.com/maps/dir/?api=1&travelmode=driving&origin=${origin}&destination=${destination}`;
             if (waypoints) url += `&waypoints=${waypoints}`;
             return url;
@@ -1276,25 +1496,47 @@
             );
             groups.forEach(g => g.items.sort((x, y) => (x.horaInicio || '99:99').localeCompare(y.horaInicio || '99:99')));
 
-            bodyHtml = groups.length ? `
+            const baseBarHtml = `
+                <div class="p-3 rounded-xl bg-teal-50/70 dark:bg-teal-950/30 border border-teal-200 dark:border-teal-800 space-y-2 mb-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span class="font-bold text-teal-900 dark:text-teal-200"><i class="fa-solid fa-warehouse mr-1"></i>Base de salida por defecto</span>
+                        <label class="inline-flex items-center gap-1.5 text-teal-900 dark:text-teal-200 cursor-pointer select-none">
+                            <input type="checkbox" ${isRoundTrip ? 'checked' : ''} onchange="planToggleRoundTripRuta(this.checked)" class="rounded border-teal-300 text-teal-600">
+                            Incluir regreso a la base
+                        </label>
+                    </div>
+                    <div class="flex flex-wrap gap-2">
+                        <input id="planBaseOrigenInput" type="text" value="${esc(baseOrigenVal)}" placeholder="${esc(DEFAULT_BASE_ORIGEN)}" class="flex-1 min-w-[240px] px-3 py-1.5 text-xs rounded-lg border border-teal-300 dark:border-teal-700 bg-white dark:bg-gray-900">
+                        <a href="${esc(DEFAULT_BASE_MAPS_URL)}" target="_blank" rel="noopener" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-gray-800 text-teal-700 dark:text-teal-300 border border-teal-300 dark:border-teal-700 hover:bg-teal-50 inline-flex items-center gap-1"><i class="fa-solid fa-location-dot text-rose-500"></i>Ver base en Maps</a>
+                        <button type="button" onclick="planSaveBaseOrigen()" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-teal-600 hover:bg-teal-700 text-white">Guardar base</button>
+                    </div>
+                </div>
+            `;
+
+            bodyHtml = baseBarHtml + (groups.length ? `
                 <div class="space-y-3">
                     ${groups.map(g => {
                         const routeUrl = buildMapsRouteUrl(g.items);
-                        const stopsWithLoc = g.items.filter(it => (it.ubicacion || '').trim()).length;
+                        const exceptionOrigin = g.items.map(it => (it.puntoSalida || '').trim()).find(Boolean) || '';
+                        const usedOrigin = exceptionOrigin || baseOrigenVal;
                         return `
                             <div class="p-3.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900/40 space-y-2.5">
                                 <div class="flex flex-wrap items-center justify-between gap-2">
-                                    <div class="flex items-center gap-2">
+                                    <div class="flex flex-wrap items-center gap-2">
                                         <span class="px-2 py-0.5 rounded bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-200 font-mono text-xs font-bold">${esc(formatShortES(g.fecha))}</span>
                                         <span class="font-bold text-sm text-gray-900 dark:text-white"><i class="fa-solid fa-truck text-indigo-500 mr-1"></i>${esc(g.vehiculo)}</span>
                                         <span class="text-xs text-gray-500">(${g.items.length} ${g.items.length === 1 ? 'parada' : 'paradas'})</span>
+                                        ${exceptionOrigin ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200">Excepción salida: ${esc(exceptionOrigin)}</span>` : ''}
                                     </div>
                                     ${routeUrl ? `
                                         <a href="${esc(routeUrl)}" target="_blank" rel="noopener"
                                             class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-teal-600 hover:bg-teal-700 text-white shadow-sm transition inline-flex items-center gap-1.5">
-                                            <i class="fa-solid fa-diamond-turn-right"></i>${stopsWithLoc > 1 ? 'Abrir ruta multipunto en Maps' : 'Abrir en Google Maps'}
+                                            <i class="fa-solid fa-diamond-turn-right"></i>Abrir ruta desde ${exceptionOrigin ? 'excepción' : 'base'} en Maps
                                         </a>
                                     ` : ''}
+                                </div>
+                                <div class="text-[11px] text-gray-500 dark:text-gray-400">
+                                    <i class="fa-solid fa-flag text-teal-600 mr-1"></i>Salida: <strong>${esc(usedOrigin)}</strong>${isRoundTrip ? ' · Regreso a base incluido' : ''}
                                 </div>
                                 <ol class="list-decimal list-inside space-y-1 text-xs text-gray-700 dark:text-gray-300">
                                     ${g.items.map(it => {
@@ -1317,9 +1559,9 @@
                 <div class="p-8 text-center text-sm text-gray-500 bg-gray-50 dark:bg-gray-900/40 rounded-xl border border-dashed border-gray-300 dark:border-gray-600">
                     <i class="fa-solid fa-map-location-dot text-3xl text-gray-300 dark:text-gray-600 mb-2"></i>
                     <p class="font-semibold text-gray-700 dark:text-gray-300">No hay asignaciones con ubicación en esta semana.</p>
-                    <p class="text-xs mt-1">Añade una <strong>Ubicación / Dirección</strong> o un enlace de Google Maps a tus tareas para generar rutas multipunto.</p>
+                    <p class="text-xs mt-1">Añade una <strong>Ubicación / Dirección</strong> o un enlace de Google Maps a tus tareas para generar rutas desde la base.</p>
                 </div>
-            `;
+            `);
         }
 
         // --- PESTAÑA 2: VEHÍCULOS ---
@@ -1548,6 +1790,30 @@
                         <button type="button" onclick="planCloseModal()" class="text-gray-400 hover:text-gray-600 text-xl">&times;</button>
                     </div>
 
+                    <div class="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl bg-gray-50 dark:bg-gray-900/40 border border-gray-200 dark:border-gray-700 text-xs">
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <span class="font-bold text-gray-600 dark:text-gray-300 mr-1">Periodo:</span>
+                            <select onchange="planChangeOptRange(this.value)" class="px-2 py-1 rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 font-semibold">
+                                <option value="dia" ${optRangeMode === 'dia' ? 'selected' : ''}>Por día</option>
+                                <option value="semana" ${optRangeMode === 'semana' ? 'selected' : ''}>Por semana</option>
+                                <option value="mes" ${optRangeMode === 'mes' ? 'selected' : ''}>Por mes</option>
+                                <option value="rango" ${optRangeMode === 'rango' ? 'selected' : ''}>Entre fechas</option>
+                            </select>
+                            ${optRangeMode === 'dia' ? `<input type="date" value="${esc(optRange.from)}" onchange="planChangeOptRange('dia', this.value, this.value)" class="px-2 py-1 rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800">` : ''}
+                            ${optRangeMode === 'mes' ? `<input type="date" value="${esc(optRange.from)}" onchange="planChangeOptRange('mes', this.value, '')" class="px-2 py-1 rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800" title="Elige cualquier día del mes">` : ''}
+                            ${optRangeMode === 'rango' ? `
+                                <input type="date" value="${esc(optRange.from)}" onchange="planChangeOptRange('rango', this.value, '${esc(optRange.to)}')" class="px-2 py-1 rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800">
+                                <span>→</span>
+                                <input type="date" value="${esc(optRange.to)}" onchange="planChangeOptRange('rango', '${esc(optRange.from)}', this.value)" class="px-2 py-1 rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800">
+                            ` : ''}
+                            <span class="text-gray-500 ml-1">(${esc(formatShortES(optRange.from))} – ${esc(formatShortES(optRange.to))})</span>
+                        </div>
+                        <button type="button" onclick="planGenerarRecurrentesEnPeriodo('${esc(optRange.from)}', '${esc(optRange.to)}')"
+                            class="px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-semibold transition">
+                            <i class="fa-solid fa-repeat mr-1"></i>Generar recurrentes
+                        </button>
+                    </div>
+
                     <div class="flex flex-wrap gap-1.5 border-b border-gray-100 dark:border-gray-700 pb-3">
                         ${tabs.map(t => `
                             <button type="button" onclick="planOpenOptimizarModal('${t.key}')"
@@ -1742,7 +2008,77 @@
         renderModule();
     };
     window.planOpenImprevistoModal = openImprevistoModal;
+    window.planAddFestivo = function () {
+        const f = document.getElementById('planNewFestFecha')?.value || '';
+        const n = (document.getElementById('planNewFestNombre')?.value || '').trim();
+        if (!f || !n) {
+            alert('Indica fecha y nombre del festivo.');
+            return;
+        }
+        if (!Array.isArray(state.festivos)) state.festivos = [];
+        if (state.festivos.some(x => x.fecha === f)) return;
+        state.festivos.push({ fecha: f, nombre: n, tipo: 'Local / Manual' });
+        saveState();
+        renderModule();
+    };
+    window.planRemoveFestivo = function (fecha) {
+        state.festivos = (state.festivos || []).filter(x => x.fecha !== fecha);
+        saveState();
+        renderModule();
+    };
+    window.planResetFestivosDefault = function () {
+        if (!confirm('¿Restaurar el calendario de festivos base 2026 (Nacional + Comunitat Valenciana)?')) return;
+        state.festivos = JSON.parse(JSON.stringify(DEFAULT_FESTIVOS));
+        saveState();
+        renderModule();
+    };
     window.planOpenOptimizarModal = openOptimizarModal;
+    window.planChangeOptRange = function (mode, fromVal, toVal) {
+        if (mode) optRangeMode = mode;
+        if (typeof fromVal === 'string') optRangeFrom = fromVal;
+        if (typeof toVal === 'string') optRangeTo = toVal;
+        openOptimizarModal(activeOptTab);
+    };
+    window.planGenerarRecurrentesEnPeriodo = function (fromIso, toIso) {
+        const baseRecs = state.asignaciones.filter(a => a.recurrencia && a.recurrencia !== 'ninguna');
+        let added = 0;
+        baseRecs.forEach(base => {
+            const occs = expandRecurringOccurrences(base, fromIso, toIso);
+            occs.forEach(occ => {
+                const exists = state.asignaciones.some(a =>
+                    a.origenRecurrenteId === base.id && a.fecha === occ.fecha
+                );
+                if (!exists) {
+                    state.asignaciones.push({
+                        ...JSON.parse(JSON.stringify(base)),
+                        id: 'asig_' + Date.now() + '_' + Math.floor(Math.random() * 10000),
+                        fecha: occ.fecha,
+                        recurrencia: 'ninguna',
+                        origenRecurrenteId: base.id,
+                        notas: (base.notas ? base.notas + ' · ' : '') + (occ.movedFrom ? `[Ajustada desde ${formatShortES(occ.movedFrom)}: ${occ.reason}]` : '[Generada por recurrencia]')
+                    });
+                    added++;
+                }
+            });
+        });
+        saveState();
+        alert(added > 0 ? `Se han generado ${added} tarea(s) recurrente(s) en días laborables (evitando sábados, domingos y festivos).` : 'No había nuevas tareas recurrentes pendientes para este periodo.');
+        renderModule();
+        openOptimizarModal(activeOptTab);
+    };
+    window.planSaveBaseOrigen = function () {
+        const inp = document.getElementById('planBaseOrigenInput');
+        if (!inp) return;
+        const val = inp.value.trim();
+        state.baseOrigen = val || DEFAULT_BASE_ORIGEN;
+        saveState();
+        openOptimizarModal('rutas');
+    };
+    window.planToggleRoundTripRuta = function (checked) {
+        state.roundTripRuta = Boolean(checked);
+        saveState();
+        openOptimizarModal('rutas');
+    };
     window.planOpenOptimizarRutasModal = () => openOptimizarModal("rutas");
     window.planAddImprevisto = function () {
         const nombre = document.getElementById('planNewImpNombre').value.trim();
