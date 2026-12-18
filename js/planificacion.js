@@ -443,6 +443,11 @@
                         </div>
 
                         <div class="flex flex-wrap items-center gap-2">
+                            <button type="button" onclick="planOpenOptimizarRutasModal()"
+                                class="px-3 py-1.5 rounded-lg text-sm font-semibold bg-teal-600 hover:bg-teal-700 text-white shadow-sm transition"
+                                title="Agrupar paradas por día y vehículo y abrir ruta multipunto en Google Maps">
+                                <i class="fa-solid fa-route mr-1"></i>Optimizar rutas
+                            </button>
                             <button type="button" onclick="planOpenImprevistoModal()"
                                 class="px-3 py-1.5 rounded-lg text-sm font-semibold bg-amber-500 hover:bg-amber-600 text-white shadow-sm transition">
                                 ⚡ Imprevisto
@@ -1219,6 +1224,117 @@
         `;
     }
 
+    function openOptimizarRutasModal() {
+        const root = document.getElementById('planModalRoot');
+        if (!root) return;
+
+        const days = getVisibleDays();
+        const dayIsoSet = new Set(days.map(d => d.iso));
+
+        // Gather all assignments in the visible week that have a location or mapsUrl
+        const weekAsigs = state.asignaciones.filter(a => dayIsoSet.has(a.fecha));
+        const grouped = {};
+        weekAsigs.forEach(a => {
+            const loc = (a.ubicacion || '').trim();
+            if (!loc && !a.mapsUrl) return;
+            const vehKey = a.vehiculo ? a.vehiculo : 'Sin vehículo asignado';
+            const groupKey = `${a.fecha}__${vehKey}`;
+            if (!grouped[groupKey]) {
+                grouped[groupKey] = {
+                    fecha: a.fecha,
+                    vehiculo: vehKey,
+                    items: []
+                };
+            }
+            grouped[groupKey].items.push(a);
+        });
+
+        const groups = Object.values(grouped).sort((a, b) =>
+            a.fecha.localeCompare(b.fecha) || a.vehiculo.localeCompare(b.vehiculo, 'es')
+        );
+
+        groups.forEach(g => {
+            g.items.sort((x, y) => (x.horaInicio || '99:99').localeCompare(y.horaInicio || '99:99'));
+        });
+
+        const buildMapsRouteUrl = (items) => {
+            const stops = items.map(it => (it.ubicacion || '').trim()).filter(Boolean);
+            if (stops.length === 0) return '';
+            if (stops.length === 1) {
+                return items[0].mapsUrl || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(stops[0])}`;
+            }
+            const origin = encodeURIComponent(stops[0]);
+            const destination = encodeURIComponent(stops[stops.length - 1]);
+            const waypoints = stops.slice(1, -1).map(s => encodeURIComponent(s)).join('|');
+            let url = `https://www.google.com/maps/dir/?api=1&travelmode=driving&origin=${origin}&destination=${destination}`;
+            if (waypoints) url += `&waypoints=${waypoints}`;
+            return url;
+        };
+
+        root.innerHTML = `
+            <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onclick="if(event.target===this) planCloseModal()">
+                <div class="bg-white dark:bg-gray-800 rounded-xl shadow-xl w-full max-w-3xl max-h-[90vh] overflow-y-auto p-5 space-y-4">
+                    <div class="flex items-center justify-between border-b border-gray-100 dark:border-gray-700 pb-3">
+                        <div>
+                            <h3 class="font-bold text-lg text-gray-900 dark:text-white"><i class="fa-solid fa-route text-teal-600 mr-1.5"></i>Optimizar Rutas de la Semana</h3>
+                            <p class="text-xs text-gray-500">Agrupación automática por día y vehículo con paradas ordenadas por hora de inicio.</p>
+                        </div>
+                        <button type="button" onclick="planCloseModal()" class="text-gray-400 hover:text-gray-600 text-xl">&times;</button>
+                    </div>
+
+                    ${groups.length ? `
+                        <div class="space-y-3">
+                            ${groups.map(g => {
+                                const routeUrl = buildMapsRouteUrl(g.items);
+                                const stopsWithLoc = g.items.filter(it => (it.ubicacion || '').trim()).length;
+                                return `
+                                    <div class="p-3.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900/40 space-y-2.5">
+                                        <div class="flex flex-wrap items-center justify-between gap-2">
+                                            <div class="flex items-center gap-2">
+                                                <span class="px-2 py-0.5 rounded bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-200 font-mono text-xs font-bold">${esc(formatShortES(g.fecha))}</span>
+                                                <span class="font-bold text-sm text-gray-900 dark:text-white"><i class="fa-solid fa-truck text-indigo-500 mr-1"></i>${esc(g.vehiculo)}</span>
+                                                <span class="text-xs text-gray-500">(${g.items.length} ${g.items.length === 1 ? 'parada' : 'paradas'})</span>
+                                            </div>
+                                            ${routeUrl ? `
+                                                <a href="${esc(routeUrl)}" target="_blank" rel="noopener"
+                                                    class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-teal-600 hover:bg-teal-700 text-white shadow-sm transition inline-flex items-center gap-1.5">
+                                                    <i class="fa-solid fa-diamond-turn-right"></i>${stopsWithLoc > 1 ? 'Abrir ruta multipunto en Maps' : 'Abrir en Google Maps'}
+                                                </a>
+                                            ` : ''}
+                                        </div>
+                                        <ol class="list-decimal list-inside space-y-1 text-xs text-gray-700 dark:text-gray-300">
+                                            ${g.items.map(it => {
+                                                const names = (it.operariosIds || []).map(id => state.personal.find(p => p.id === id)?.nombre || '').filter(Boolean);
+                                                return `
+                                                    <li>
+                                                        <span class="font-mono text-sky-700 dark:text-sky-300 font-semibold">${esc(it.horaInicio || '—')}–${esc(it.horaFin || '—')}</span>
+                                                        · <strong>${esc(it.titulo)}</strong>
+                                                        ${it.ubicacion ? `— <span class="text-rose-600 dark:text-rose-400"><i class="fa-solid fa-location-dot mr-0.5"></i>${esc(it.ubicacion)}</span>` : '— <span class="italic text-gray-400">Solo enlace Maps</span>'}
+                                                        ${names.length ? `<span class="text-gray-500"> (${esc(names.join(', '))})</span>` : ''}
+                                                    </li>
+                                                `;
+                                            }).join('')}
+                                        </ol>
+                                    </div>
+                                `;
+                            }).join('')}
+                        </div>
+                    ` : `
+                        <div class="p-8 text-center text-sm text-gray-500 bg-gray-50 dark:bg-gray-900/40 rounded-xl border border-dashed border-gray-300 dark:border-gray-600">
+                            <i class="fa-solid fa-map-location-dot text-3xl text-gray-300 dark:text-gray-600 mb-2"></i>
+                            <p class="font-semibold text-gray-700 dark:text-gray-300">No hay asignaciones con ubicación en esta semana.</p>
+                            <p class="text-xs mt-1">Añade una <strong>Ubicación / Dirección</strong> o un enlace de Google Maps a tus tareas para generar rutas multipunto aquí.</p>
+                        </div>
+                    `}
+
+                    <div class="flex justify-end pt-2 border-t border-gray-100 dark:border-gray-700">
+                        <button type="button" onclick="planCloseModal()" class="px-4 py-1.5 rounded-lg text-sm font-semibold bg-gray-100 dark:bg-gray-700 hover:bg-gray-200">Cerrar</button>
+                    </div>
+                </div>
+            </div>
+        `;
+    }
+
     // ---------- API GLOBAL ----------
     window.initPlanificacionModule = function () {
         renderModule();
@@ -1394,6 +1510,7 @@
         renderModule();
     };
     window.planOpenImprevistoModal = openImprevistoModal;
+    window.planOpenOptimizarRutasModal = openOptimizarRutasModal;
     window.planAddImprevisto = function () {
         const nombre = document.getElementById('planNewImpNombre').value.trim();
         if (!nombre) return;
