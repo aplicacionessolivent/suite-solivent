@@ -642,7 +642,7 @@
                 <div class="flex flex-wrap items-center gap-2 text-xs bg-gray-50 dark:bg-gray-900/40 p-3 rounded-xl border border-gray-200 dark:border-gray-700">
                     <div class="relative flex-1 min-w-[190px]">
                         <i class="fa-solid fa-magnifying-glass absolute left-2.5 top-2.5 text-gray-400"></i>
-                        <input type="text" value="${esc(cfg.search)}" oninput="planUpdateFilter('personal','search',this.value)" placeholder="Buscar nombre, aptitud, vehículo..." class="w-full pl-8 pr-2.5 py-1.5 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800">
+                        <input id="planSearchInput_personal" type="text" value="${esc(cfg.search)}" oninput="planUpdateFilter('personal','search',this.value)" placeholder="Buscar nombre, aptitud, vehículo..." class="w-full pl-8 pr-2.5 py-1.5 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800">
                     </div>
                     <select onchange="planUpdateFilter('personal','rol',this.value)" class="px-2.5 py-1.5 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 font-semibold">
                         <option value="ALL" ${cfg.rol === 'ALL' ? 'selected' : ''}>Todos los Roles</option>
@@ -749,7 +749,7 @@
                 <div class="flex flex-wrap items-center gap-2 text-xs bg-gray-50 dark:bg-gray-900/40 p-3 rounded-xl border border-gray-200 dark:border-gray-700">
                     <div class="relative flex-1 min-w-[190px]">
                         <i class="fa-solid fa-magnifying-glass absolute left-2.5 top-2.5 text-gray-400"></i>
-                        <input type="text" value="${esc(cfg.search)}" oninput="planUpdateFilter('asignaciones','search',this.value)" placeholder="Buscar obra, persona, vehículo..." class="w-full pl-8 pr-2.5 py-1.5 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800">
+                        <input id="planSearchInput_asignaciones" type="text" value="${esc(cfg.search)}" oninput="planUpdateFilter('asignaciones','search',this.value)" placeholder="Buscar obra, persona, vehículo..." class="w-full pl-8 pr-2.5 py-1.5 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800">
                     </div>
                     <select onchange="planUpdateFilter('asignaciones','turno',this.value)" class="px-2.5 py-1.5 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 font-semibold">
                         <option value="ALL" ${cfg.turno === 'ALL' ? 'selected' : ''}>Todos los Turnos</option>
@@ -1188,7 +1188,26 @@
         if (!ui[listKey]) return;
         ui[listKey][field] = val;
         ui[listKey].page = 1;
+
+        const isSearch = field === 'search';
+        const activeEl = document.activeElement;
+        const selStart = isSearch && activeEl && typeof activeEl.selectionStart === 'number' ? activeEl.selectionStart : null;
+        const selEnd = isSearch && activeEl && typeof activeEl.selectionEnd === 'number' ? activeEl.selectionEnd : null;
+
         renderModule();
+
+        if (isSearch) {
+            const inp = document.getElementById('planSearchInput_' + listKey);
+            if (inp) {
+                inp.focus();
+                if (selStart !== null && selEnd !== null) {
+                    inp.setSelectionRange(selStart, selEnd);
+                } else {
+                    const len = inp.value.length;
+                    inp.setSelectionRange(len, len);
+                }
+            }
+        }
     };
     window.planUpdatePageSize = function (listKey, val) {
         if (!ui[listKey]) return;
