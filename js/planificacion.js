@@ -729,6 +729,39 @@
         return turnos;
     }
 
+    function parseTimeToMinutes(hhmm) {
+        if (!hhmm || typeof hhmm !== 'string') return null;
+        const m = hhmm.trim().match(/^(\d{1,2}):(\d{2})$/);
+        if (!m) return null;
+        const h = Number(m[1]);
+        const min = Number(m[2]);
+        if (h < 0 || h > 23 || min < 0 || min > 59) return null;
+        return h * 60 + min;
+    }
+
+    function tasksOverlapInTime(a, b) {
+        if (!a || !b) return false;
+        if (a.fecha !== b.fecha || a.turno !== b.turno) return false;
+
+        const aStart = parseTimeToMinutes(a.horaInicio);
+        const aEnd = parseTimeToMinutes(a.horaFin);
+        const bStart = parseTimeToMinutes(b.horaInicio);
+        const bEnd = parseTimeToMinutes(b.horaFin);
+
+        // Si alguna tarea no tiene horario definido, por seguridad se considera solape por turno
+        if (aStart === null || aEnd === null || bStart === null || bEnd === null) {
+            return true;
+        }
+
+        // Soporte básico para turnos nocturnos que cruzan medianoche
+        let aS = aStart, aE = aEnd;
+        let bS = bStart, bE = bEnd;
+        if (aE <= aS) aE += 1440;
+        if (bE <= bS) bE += 1440;
+
+        return aS < bE && bS < aE;
+    }
+
     function checkAlerts(asig) {
         const alerts = [];
         const assignedPeople = state.personal.filter(p => asig.operariosIds.includes(p.id));
@@ -779,25 +812,25 @@
         if (asig.vehiculo) {
             const clash = state.asignaciones.find(a =>
                 a.id !== asig.id &&
-                a.fecha === asig.fecha &&
-                a.turno === asig.turno &&
-                a.vehiculo === asig.vehiculo
+                a.vehiculo === asig.vehiculo &&
+                tasksOverlapInTime(asig, a)
             );
             if (clash) {
                 const prefix = state.forceVehiculos ? '[FORZADO] ' : '';
-                alerts.push(`${prefix}El vehículo "${asig.vehiculo}" ya está asignado en "${clash.titulo}" (${formatShortES(asig.fecha)} - ${asig.turno}).`);
+                const horario = (clash.horaInicio && clash.horaFin) ? ` ${clash.horaInicio}–${clash.horaFin}` : '';
+                alerts.push(`${prefix}El vehículo "${asig.vehiculo}" ya está asignado en "${clash.titulo}" (${formatShortES(asig.fecha)} - ${asig.turno}${horario}).`);
             }
         }
 
         assignedPeople.forEach(p => {
             const clashP = state.asignaciones.find(a =>
                 a.id !== asig.id &&
-                a.fecha === asig.fecha &&
-                a.turno === asig.turno &&
-                (a.operariosIds || []).includes(p.id)
+                (a.operariosIds || []).includes(p.id) &&
+                tasksOverlapInTime(asig, a)
             );
             if (clashP) {
-                alerts.push(`${p.nombre} ya está asignado/a a "${clashP.titulo}" en ese mismo día y turno.`);
+                const horario = (clashP.horaInicio && clashP.horaFin) ? ` (${clashP.horaInicio}–${clashP.horaFin})` : '';
+                alerts.push(`${p.nombre} ya está asignado/a a "${clashP.titulo}"${horario} en horario coincidente.`);
             }
         });
 
@@ -1356,7 +1389,19 @@
                             <h3 class="font-bold text-gray-900 dark:text-white"><i class="fa-regular fa-calendar-xmark text-rose-500 mr-1.5"></i>Festivos Laborales (Convenio Jardinería + Fiestas Locales)</h3>
                             <p class="text-[11px] text-gray-500">Las tareas recurrentes nunca se generarán en sábado, domingo ni en ninguno de estos días festivos.</p>
                         </div>
-                        <button type="button" onclick="planResetFestivosDefault()" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-gray-100 dark:bg-gray-700 hover:bg-gray-200">Restaurar 2026 (CV/Nacional)</button>
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <input id="planImportFestYear" type="number" list="planImportFestYearList" min="2000" max="2100" step="1"
+                                value="${new Date().getFullYear() + (new Date().getMonth() >= 10 ? 1 : 0)}"
+                                placeholder="Año" title="Elige un año del desplegable o escribe cualquiera (ej: 2035)"
+                                class="w-20 px-2 py-1 rounded-lg text-xs font-semibold border border-gray-300 dark:border-gray-600 dark:bg-gray-900">
+                            <datalist id="planImportFestYearList">
+                                ${Array.from({ length: 11 }, (_, i) => new Date().getFullYear() + i).map(y => `<option value="${y}"></option>`).join('')}
+                            </datalist>
+                            <button type="button" id="planBtnImportFestivos" onclick="planImportFestivosCV()" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-sky-600 hover:bg-sky-700 text-white transition">
+                                <i class="fa-solid fa-cloud-arrow-down mr-1"></i>Importar festivos (CV/Nacional)
+                            </button>
+                            <button type="button" onclick="planResetFestivosDefault()" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-gray-100 dark:bg-gray-700 hover:bg-gray-200">Restaurar 2026</button>
+                        </div>
                     </div>
                     <div class="grid grid-cols-1 sm:grid-cols-4 gap-2">
                         <input id="planNewFestFecha" type="date" class="px-3 py-1.5 text-sm rounded-lg border border-gray-300 dark:border-gray-600 dark:bg-gray-900">
@@ -1995,19 +2040,33 @@
             days.forEach(d => {
                 turnos.forEach(t => {
                     const slotAsigs = weekAsigs.filter(a => a.fecha === d.iso && a.turno === t.key);
-                    const pMap = {};
-                    slotAsigs.forEach(a => {
-                        (a.operariosIds || []).forEach(id => {
-                            if (!pMap[id]) pMap[id] = [];
-                            pMap[id].push(a.titulo);
-                        });
-                    });
-                    Object.entries(pMap).forEach(([pid, titles]) => {
-                        if (titles.length > 1) {
-                            const per = state.personal.find(p => p.id === pid);
-                            solapes.push({ nombre: per ? per.nombre : pid, fecha: d.shortDate, turno: t.key, titles });
+                    const seenPairs = new Set();
+                    for (let i = 0; i < slotAsigs.length; i++) {
+                        for (let j = i + 1; j < slotAsigs.length; j++) {
+                            const a = slotAsigs[i];
+                            const b = slotAsigs[j];
+                            if (!tasksOverlapInTime(a, b)) continue;
+                            const aIds = a.operariosIds || [];
+                            const bIds = new Set(b.operariosIds || []);
+                            aIds.forEach(pid => {
+                                if (bIds.has(pid)) {
+                                    const key = `${pid}__${a.id}__${b.id}`;
+                                    if (!seenPairs.has(key)) {
+                                        seenPairs.add(key);
+                                        const per = state.personal.find(p => p.id === pid);
+                                        const hA = (a.horaInicio && a.horaFin) ? ` (${a.horaInicio}–${a.horaFin})` : '';
+                                        const hB = (b.horaInicio && b.horaFin) ? ` (${b.horaInicio}–${b.horaFin})` : '';
+                                        solapes.push({
+                                            nombre: per ? per.nombre : pid,
+                                            fecha: d.shortDate,
+                                            turno: t.key,
+                                            titles: [`${a.titulo}${hA}`, `${b.titulo}${hB}`]
+                                        });
+                                    }
+                                }
+                            });
                         }
-                    });
+                    }
                 });
             });
             const orderedPersonal = [...state.personal].sort((a, b) => (counts[b.id] || 0) - (counts[a.id] || 0) || a.nombre.localeCompare(b.nombre, 'es'));
@@ -2445,6 +2504,60 @@
         state.festivos = JSON.parse(JSON.stringify(DEFAULT_FESTIVOS));
         saveState();
         renderModule();
+    };
+    window.planImportFestivosCV = async function () {
+        const yearEl = document.getElementById('planImportFestYear');
+        const btn = document.getElementById('planBtnImportFestivos');
+        const year = Number(yearEl?.value) || new Date().getFullYear();
+        if (btn) {
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i>Importando...';
+        }
+        try {
+            const res = await fetch(`https://date.nager.at/api/v3/PublicHolidays/${year}/ES`);
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            const holidays = await res.json();
+            if (!Array.isArray(holidays)) throw new Error('Formato inesperado');
+
+            // Filtrar festivos nacionales (counties === null o vacío) + Comunitat Valenciana (ES-VC)
+            const filtered = holidays.filter(h => {
+                if (!h || !h.date) return false;
+                if (!h.counties || h.counties.length === 0) return true;
+                return h.counties.includes('ES-VC');
+            });
+
+            if (!Array.isArray(state.festivos)) state.festivos = [];
+            const existingDates = new Set(state.festivos.map(f => f.fecha));
+            let added = 0;
+
+            filtered.forEach(h => {
+                if (!existingDates.has(h.date)) {
+                    const isNational = !h.counties || h.counties.length === 0;
+                    state.festivos.push({
+                        fecha: h.date,
+                        nombre: h.localName || h.name || 'Festivo',
+                        tipo: isNational ? 'Nacional' : 'Autonómico (CV)'
+                    });
+                    existingDates.add(h.date);
+                    added++;
+                }
+            });
+
+            saveState();
+            renderModule();
+            alert(
+                added > 0
+                    ? `Se han importado ${added} festivo(s) de ${year} (Nacional + Comunitat Valenciana).\nRecuerda añadir manualmente las fiestas locales de Paterna o días de ajuste del convenio si corresponde.`
+                    : `Todos los festivos de ${year} (Nacional + CV) ya estaban registrados.`
+            );
+        } catch (err) {
+            alert('No se pudieron descargar los festivos de internet (' + (err.message || err) + '). Puedes añadirlos manualmente.');
+        } finally {
+            if (btn) {
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fa-solid fa-cloud-arrow-down mr-1"></i>Importar festivos (CV/Nacional)';
+            }
+        }
     };
     window.planOpenOptimizarModal = openOptimizarModal;
     window.planChangeOptRange = function (mode, fromVal, toVal) {
