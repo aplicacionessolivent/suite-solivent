@@ -5,6 +5,8 @@
 
 (function () {
     const STORAGE_KEY = 'suite_planificacion_cuadrillas_v2';
+    const SYNC_META_KEY = 'suite_planificacion_sync_meta_v1';
+    const DEFAULT_WORKER_URL = 'https://noisy-frog-ac9a.aplicacionessolivent.workers.dev/planificacion';
     const DEFAULT_BASE_ORIGEN = 'Ronda Auguste y Louis Lumière, 31, 46980 Paterna, Valencia';
     const DEFAULT_BASE_MAPS_URL = 'https://www.google.com/maps/place/Sol+I+Vent+Paisatges+SL/@39.551733,-0.4713472,845m/data=!3m2!1e3!4b1!4m6!3m5!1s0xd604545cd1c9727:0x61b6c605a4bfe6be!8m2!3d39.551733!4d-0.4713472!16s%2Fg%2F1tfhhr8s?entry=ttu&g_ep=EgoyMDI2MTIxNS4wIKXMDSoASAFQAw%3D%3D';
 
@@ -311,6 +313,31 @@
     let pendingSavePayload = null;
     let pendingAlerts = [];
 
+    // Estado de sincronización con Cloudflare Worker (offline-first con detección de conflictos)
+    let syncMeta = (function () {
+        try {
+            const raw = localStorage.getItem(SYNC_META_KEY);
+            if (raw) return JSON.parse(raw);
+        } catch (e) {}
+        return {
+            workerUrl: DEFAULT_WORKER_URL,
+            token: '',
+            author: '',
+            baseVersion: 0,
+            lastSyncedAt: null,
+            dirty: false
+        };
+    })();
+    let syncStatus = navigator.onLine ? 'local' : 'offline'; // 'local' | 'syncing' | 'synced' | 'offline' | 'conflict' | 'error'
+    let syncStatusMsg = '';
+    let pendingConflictRemote = null;
+
+    function saveSyncMeta() {
+        try {
+            localStorage.setItem(SYNC_META_KEY, JSON.stringify(syncMeta));
+        } catch (e) {}
+    }
+
     // Filtros y paginación por listado (estilo otros módulos de la suite)
     const ui = {
         personal: { search: '', rol: 'ALL', categoria: 'ALL', sort: 'nombre_asc', page: 1, size: 10 },
@@ -318,13 +345,245 @@
         imprevistos: { search: '', page: 1, size: 10 }
     };
 
-    function saveState() {
+    function saveState(skipMarkDirty) {
         try {
             localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+            if (!skipMarkDirty) {
+                syncMeta.dirty = true;
+                saveSyncMeta();
+                if (syncStatus === 'synced') syncStatus = 'local';
+            }
         } catch (e) {
             console.warn('Error guardando planificación:', e);
         }
     }
+
+    function getSyncBadgeHtml() {
+        const dot = {
+            synced: 'bg-emerald-500',
+            syncing: 'bg-sky-500 animate-pulse',
+            offline: 'bg-gray-400',
+            conflict: 'bg-red-500 animate-pulse',
+            error: 'bg-amber-500',
+            local: 'bg-amber-400'
+        }[syncStatus] || 'bg-gray-400';
+
+        const label = {
+            synced: syncMeta.lastSyncedAt ? 'Nube al día' : 'Nube',
+            syncing: 'Sincronizando...',
+            offline: 'Sin conexión (local)',
+            conflict: '¡Conflicto!',
+            error: 'Solo local',
+            local: syncMeta.dirty ? 'Cambios sin subir' : 'Modo local'
+        }[syncStatus] || 'Local';
+
+        return `
+            <button type="button" onclick="planSyncWithWorker()" title="${esc(syncStatusMsg || 'Sincronizar con Cloudflare Worker')}"
+                class="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-gray-200 dark:border-gray-600 bg-gray-50 dark:bg-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-100 inline-flex items-center gap-1.5 transition">
+                <span class="w-2 h-2 rounded-full ${dot}"></span>
+                <i class="fa-solid fa-rotate ${syncStatus === 'syncing' ? 'fa-spin' : ''}"></i>
+                <span>${esc(label)}</span>
+            </button>
+        `;
+    }
+
+    function detectAssignmentOverlaps(localAsigs, remoteAsigs) {
+        const conflicts = [];
+        const rMap = new Map(remoteAsigs.map(a => [a.id, a]));
+        localAsigs.forEach(la => {
+            const ra = rMap.get(la.id);
+            if (ra) {
+                const lStr = JSON.stringify({ ...la, alertasSaltadas: undefined });
+                const rStr = JSON.stringify({ ...ra, alertasSaltadas: undefined });
+                if (lStr !== rStr) {
+                    conflicts.push({ tipo: 'modificada', titulo: la.titulo, fecha: la.fecha, local: la, remote: ra });
+                }
+            }
+        });
+        return conflicts;
+    }
+
+    async function syncWithWorker(mode) {
+        // mode: 'auto' | 'push' | 'pull' | 'force-push'
+        const m = mode || 'auto';
+        const url = (syncMeta.workerUrl || '').trim();
+        if (!url) {
+            syncStatus = 'local';
+            syncStatusMsg = 'Configura la URL del Worker en Catálogos y Roles.';
+            renderModule();
+            return;
+        }
+        if (!navigator.onLine) {
+            syncStatus = 'offline';
+            syncStatusMsg = 'Sin conexión a internet. Los cambios se guardan en este equipo y se sincronizarán al volver.';
+            renderModule();
+            return;
+        }
+
+        syncStatus = 'syncing';
+        syncStatusMsg = 'Conectando con Cloudflare Worker...';
+        renderModule();
+
+        const headers = { 'Content-Type': 'application/json' };
+        if (syncMeta.token && syncMeta.token.trim()) {
+            headers['X-Plan-Token'] = syncMeta.token.trim();
+        }
+
+        try {
+            if (m === 'auto' || m === 'pull') {
+                const resGet = await fetch(url, { method: 'GET', headers });
+                if (!resGet.ok) throw new Error('HTTP ' + resGet.status);
+                const remote = await resGet.json();
+                const remoteVer = Number(remote.version) || 0;
+
+                if (remoteVer > syncMeta.baseVersion && syncMeta.dirty && m === 'auto') {
+                    // ¡Hay cambios tanto en local como en la nube! Avisar antes de pisar nada.
+                    pendingConflictRemote = remote;
+                    syncStatus = 'conflict';
+                    syncStatusMsg = `Conflicto: nube v${remoteVer} vs local (base v${syncMeta.baseVersion})`;
+                    renderModule();
+                    openConflictModal(remote);
+                    return;
+                }
+
+                if (remote.state && (remoteVer > syncMeta.baseVersion || m === 'pull' || !syncMeta.dirty)) {
+                    state = { ...state, ...remote.state };
+                    syncMeta.baseVersion = remoteVer;
+                    syncMeta.lastSyncedAt = remote.updatedAt || new Date().toISOString();
+                    syncMeta.dirty = false;
+                    saveState(true);
+                    saveSyncMeta();
+                    syncStatus = 'synced';
+                    syncStatusMsg = `Descargado v${remoteVer} (${remote.updatedBy || 'nube'})`;
+                    renderModule();
+                    return;
+                }
+            }
+
+            if (syncMeta.dirty || m === 'push' || m === 'force-push') {
+                const resPut = await fetch(url, {
+                    method: 'PUT',
+                    headers,
+                    body: JSON.stringify({
+                        baseVersion: syncMeta.baseVersion || 0,
+                        force: m === 'force-push',
+                        updatedBy: syncMeta.author || 'Responsable',
+                        state
+                    })
+                });
+                if (resPut.status === 409) {
+                    const data409 = await resPut.json();
+                    pendingConflictRemote = data409.remote;
+                    syncStatus = 'conflict';
+                    syncStatusMsg = 'Otro responsable guardó cambios antes que tú.';
+                    renderModule();
+                    openConflictModal(data409.remote);
+                    return;
+                }
+                if (!resPut.ok) throw new Error('HTTP ' + resPut.status);
+                const saved = await resPut.json();
+                syncMeta.baseVersion = Number(saved.version) || (syncMeta.baseVersion + 1);
+                syncMeta.lastSyncedAt = saved.updatedAt || new Date().toISOString();
+                syncMeta.dirty = false;
+                saveSyncMeta();
+                syncStatus = 'synced';
+                syncStatusMsg = `Subido v${syncMeta.baseVersion} a la nube`;
+                renderModule();
+                return;
+            }
+
+            syncStatus = 'synced';
+            syncStatusMsg = 'Todo al día con la nube';
+            renderModule();
+        } catch (err) {
+            syncStatus = 'error';
+            syncStatusMsg = 'No se pudo conectar al Worker (' + (err.message || err) + '). Trabajando en modo local.';
+            renderModule();
+        }
+    }
+
+    function openConflictModal(remote) {
+        const root = document.getElementById('planModalRoot');
+        if (!root || !remote) return;
+        const rState = remote.state || {};
+        const rAsigs = Array.isArray(rState.asignaciones) ? rState.asignaciones : [];
+        const lAsigs = Array.isArray(state.asignaciones) ? state.asignaciones : [];
+        const modConflicts = detectAssignmentOverlaps(lAsigs, rAsigs);
+        const rIds = new Set(rAsigs.map(a => a.id));
+        const onlyLocal = lAsigs.filter(a => !rIds.has(a.id));
+        const lIds = new Set(lAsigs.map(a => a.id));
+        const onlyRemote = rAsigs.filter(a => !lIds.has(a.id));
+
+        const updatedStr = remote.updatedAt ? new Date(remote.updatedAt).toLocaleString('es-ES') : '—';
+
+        root.innerHTML = `
+            <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+                <div class="bg-white dark:bg-gray-800 rounded-xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto p-5 space-y-4">
+                    <div class="flex items-start justify-between gap-2 border-b border-gray-100 dark:border-gray-700 pb-3">
+                        <div>
+                            <h3 class="font-bold text-lg text-red-700 dark:text-red-400">
+                                <i class="fa-solid fa-code-compare mr-1.5"></i>Aviso de conflicto al sincronizar
+                            </h3>
+                            <p class="text-xs text-gray-600 dark:text-gray-300 mt-0.5">
+                                <strong>${esc(remote.updatedBy || 'Otro responsable')}</strong> guardó la versión <strong>v${esc(remote.version)}</strong> (${esc(updatedStr)}) mientras tú tenías cambios locales sin subir. Elige cómo resolverlo antes de sobrescribir nada:
+                            </p>
+                        </div>
+                        <button type="button" onclick="planCloseModal()" class="text-gray-400 hover:text-gray-600 text-xl">&times;</button>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-center text-xs">
+                        <div class="p-2.5 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800">
+                            <div class="text-lg font-bold text-amber-700 dark:text-amber-300">${modConflicts.length}</div>
+                            <div class="text-amber-900 dark:text-amber-200">Modificadas en ambos</div>
+                        </div>
+                        <div class="p-2.5 rounded-lg bg-sky-50 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-800">
+                            <div class="text-lg font-bold text-sky-700 dark:text-sky-300">${onlyLocal.length}</div>
+                            <div class="text-sky-900 dark:text-sky-200">Solo en tu equipo</div>
+                        </div>
+                        <div class="p-2.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800">
+                            <div class="text-lg font-bold text-indigo-700 dark:text-indigo-300">${onlyRemote.length}</div>
+                            <div class="text-indigo-900 dark:text-indigo-200">Solo en la nube</div>
+                        </div>
+                    </div>
+
+                    ${modConflicts.length ? `
+                        <div class="space-y-1.5">
+                            <div class="text-xs font-bold text-gray-700 dark:text-gray-200">Tareas con diferencias:</div>
+                            <ul class="text-xs text-gray-700 dark:text-gray-300 space-y-1 max-h-36 overflow-y-auto p-2 rounded-lg bg-gray-50 dark:bg-gray-900/50 border border-gray-200 dark:border-gray-700">
+                                ${modConflicts.map(c => `<li><span class="font-mono font-semibold">${esc(c.fecha)}</span> · <strong>${esc(c.titulo)}</strong> (editada en local y en nube)</li>`).join('')}
+                            </ul>
+                        </div>
+                    ` : ''}
+
+                    <div class="flex flex-col sm:flex-row justify-end gap-2 pt-3 border-t border-gray-100 dark:border-gray-700">
+                        <button type="button" onclick="planResolveConflict('pull')"
+                            class="px-3 py-2 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white">
+                            Conservar la nube (v${esc(remote.version)})
+                        </button>
+                        <button type="button" onclick="planResolveConflict('merge')"
+                            class="px-3 py-2 rounded-lg text-xs font-semibold bg-teal-600 hover:bg-teal-700 text-white">
+                            Fusionar sin pisar
+                        </button>
+                        <button type="button" onclick="planResolveConflict('force-push')"
+                            class="px-3 py-2 rounded-lg text-xs font-semibold bg-red-600 hover:bg-red-700 text-white">
+                            Subir la mía (sobrescribir)
+                        </button>
+                    </div>
+                </div>
+            </div>
+        `;
+    }
+
+    // Re-sincronizar automáticamente cuando vuelve internet
+    window.addEventListener('online', () => {
+        if (syncMeta.dirty) syncWithWorker('auto');
+        else { syncStatus = 'local'; renderModule(); }
+    });
+    window.addEventListener('offline', () => {
+        syncStatus = 'offline';
+        syncStatusMsg = 'Sin conexión a internet. Trabajando en local.';
+        renderModule();
+    });
 
     function paginate(items, cfg) {
         const total = items.length;
@@ -560,6 +819,7 @@
                         </div>
 
                         <div class="flex flex-wrap items-center gap-2">
+                            ${getSyncBadgeHtml()}
                             <button type="button" onclick="planOpenOptimizarModal('rutas')"
                                 class="px-3 py-1.5 rounded-lg text-sm font-semibold bg-teal-600 hover:bg-teal-700 text-white shadow-sm transition"
                                 title="Optimizar planificación por rutas, vehículos, equipo, seguridad o lluvia">
@@ -1011,6 +1271,34 @@
                         <input type="checkbox" ${state.forceVehiculos ? 'checked' : ''} onchange="planToggleForceVehiculos(this.checked)" class="rounded border-gray-300 text-indigo-600">
                         Forzar disponibilidad de vehículos (mantiene el aviso suave pero permite doblar uso)
                     </label>
+                </div>
+                <!-- Sincronización en la nube (Cloudflare Worker) -->
+                <div class="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-4 space-y-3 md:col-span-2">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h3 class="font-bold text-gray-900 dark:text-white"><i class="fa-solid fa-cloud-arrow-up text-sky-600 mr-1.5"></i>Sincronización Compartida (Cloudflare Worker)</h3>
+                            <p class="text-[11px] text-gray-500">Permite que Eva y Jesús vean la misma planificación en tiempo real, funcionando también sin conexión (modo local) y avisando antes de pisar cambios.</p>
+                        </div>
+                        <span class="text-[11px] font-mono text-gray-500">Versión base: v${syncMeta.baseVersion || 0}${syncMeta.lastSyncedAt ? ' · Última sync: ' + esc(new Date(syncMeta.lastSyncedAt).toLocaleTimeString('es-ES')) : ''}</span>
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-2 text-xs">
+                        <div class="md:col-span-2">
+                            <label class="block font-semibold mb-0.5">URL del endpoint del Worker</label>
+                            <input id="planSyncWorkerUrl" type="url" value="${esc(syncMeta.workerUrl || DEFAULT_WORKER_URL)}" class="w-full px-3 py-1.5 rounded-lg border border-gray-300 dark:border-gray-600 dark:bg-gray-900">
+                        </div>
+                        <div>
+                            <label class="block font-semibold mb-0.5">Tu nombre (para el historial)</label>
+                            <input id="planSyncAuthor" type="text" value="${esc(syncMeta.author || '')}" placeholder="Ej: Eva Palanca / Jesús Sierra" class="w-full px-3 py-1.5 rounded-lg border border-gray-300 dark:border-gray-600 dark:bg-gray-900">
+                        </div>
+                        <div class="md:col-span-2">
+                            <label class="block font-semibold mb-0.5">Token de acceso opcional (X-Plan-Token)</label>
+                            <input id="planSyncToken" type="password" value="${esc(syncMeta.token || '')}" placeholder="Dejar vacío si no configuraste PLANIFICACION_TOKEN en Cloudflare" class="w-full px-3 py-1.5 rounded-lg border border-gray-300 dark:border-gray-600 dark:bg-gray-900">
+                        </div>
+                        <div class="flex items-end gap-2">
+                            <button type="button" onclick="planSaveSyncConfig()" class="flex-1 px-3 py-1.5 rounded-lg font-semibold bg-brand-600 text-white">Guardar</button>
+                            <button type="button" onclick="planSyncWithWorker('auto')" class="flex-1 px-3 py-1.5 rounded-lg font-semibold bg-emerald-600 hover:bg-emerald-700 text-white">Sincronizar</button>
+                        </div>
+                    </div>
                 </div>
                 <!-- Festivos Laborales y Locales (Convenio Jardinería) -->
                 <div class="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-4 space-y-3 md:col-span-2">
@@ -1836,6 +2124,67 @@
     // ---------- API GLOBAL ----------
     window.initPlanificacionModule = function () {
         renderModule();
+        if (navigator.onLine && syncMeta.workerUrl) {
+            syncWithWorker('auto');
+        }
+    };
+    window.planSyncWithWorker = syncWithWorker;
+    window.planSaveSyncConfig = function () {
+        syncMeta.workerUrl = (document.getElementById('planSyncWorkerUrl')?.value || '').trim() || DEFAULT_WORKER_URL;
+        syncMeta.author = (document.getElementById('planSyncAuthor')?.value || '').trim();
+        syncMeta.token = (document.getElementById('planSyncToken')?.value || '').trim();
+        saveSyncMeta();
+        alert('Configuración de sincronización guardada.');
+        renderModule();
+    };
+    window.planResolveConflict = function (action) {
+        const remote = pendingConflictRemote;
+        closePlanModal();
+        if (!remote) return;
+        if (action === 'pull') {
+            pendingConflictRemote = null;
+            state = { ...state, ...(remote.state || {}) };
+            syncMeta.baseVersion = Number(remote.version) || 0;
+            syncMeta.lastSyncedAt = remote.updatedAt || new Date().toISOString();
+            syncMeta.dirty = false;
+            saveState(true);
+            saveSyncMeta();
+            syncStatus = 'synced';
+            renderModule();
+        } else if (action === 'force-push') {
+            pendingConflictRemote = null;
+            syncWithWorker('force-push');
+        } else if (action === 'merge') {
+            const rState = remote.state || {};
+            const rAsigs = Array.isArray(rState.asignaciones) ? rState.asignaciones : [];
+            const lAsigs = Array.isArray(state.asignaciones) ? state.asignaciones : [];
+            const map = new Map();
+            rAsigs.forEach(a => map.set(a.id, a));
+            // Añadir las locales nuevas; si ya existían en ambos, mantener ambas si difieren añadiendo "(local)"
+            lAsigs.forEach(a => {
+                if (!map.has(a.id)) {
+                    map.set(a.id, a);
+                } else {
+                    const existingR = map.get(a.id);
+                    const same = JSON.stringify({ ...a, alertasSaltadas: undefined }) === JSON.stringify({ ...existingR, alertasSaltadas: undefined });
+                    if (!same) {
+                        const copyId = a.id + '_merge_' + Date.now();
+                        map.set(copyId, { ...a, id: copyId, titulo: a.titulo + ' (copia local)' });
+                    }
+                }
+            });
+            state = {
+                ...rState,
+                ...state,
+                asignaciones: Array.from(map.values())
+            };
+            syncMeta.baseVersion = Number(remote.version) || 0;
+            syncMeta.dirty = true;
+            saveState(true);
+            saveSyncMeta();
+            pendingConflictRemote = null;
+            syncWithWorker('force-push');
+        }
     };
     window.planSetSubView = function (v) {
         activeSubView = v;
