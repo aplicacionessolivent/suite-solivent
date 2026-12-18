@@ -4,30 +4,42 @@
 // ============================================================================
 
 (function () {
-    const STORAGE_KEY = 'suite_planificacion_cuadrillas_v1';
+    const STORAGE_KEY = 'suite_planificacion_cuadrillas_v2';
+
+    const DEFAULT_ROLES = [
+        'Responsable',
+        'Operario'
+    ];
+
+    const DEFAULT_CATEGORIAS = [
+        'Técnico',
+        'Oficial',
+        'Jardinero',
+        'Auxiliar'
+    ];
 
     const DEFAULT_PERSONAL = [
-        // Responsables / Técnicos (2)
-        { id: 'p_eva', nombre: 'Eva Palanca', rol: 'Responsable/Técnico', aptitudes: ['Oficial'], vehiculo: '', limitaciones: '' },
-        { id: 'p_jesus_s', nombre: 'Jesús Sierra', rol: 'Responsable/Técnico', aptitudes: ['Oficial'], vehiculo: '', limitaciones: '' },
+        // Responsables que además ejercen como Técnicos (2)
+        { id: 'p_eva', nombre: 'Eva Palanca', rol: 'Responsable', categoria: 'Técnico', aptitudes: [], vehiculo: '', limitaciones: '' },
+        { id: 'p_jesus_s', nombre: 'Jesús Sierra', rol: 'Responsable', categoria: 'Técnico', aptitudes: [], vehiculo: '', limitaciones: '' },
         // Operarios (17)
-        { id: 'p_aiman', nombre: 'Aiman Ibrahim', rol: 'Operario', aptitudes: [], vehiculo: '', limitaciones: '' },
-        { id: 'p_christian', nombre: 'Christian Esquerdo', rol: 'Operario', aptitudes: [], vehiculo: '', limitaciones: '' },
-        { id: 'p_eric', nombre: 'Eric Wilde', rol: 'Operario', aptitudes: [], vehiculo: '', limitaciones: '' },
-        { id: 'p_fernando', nombre: 'Fernando Juana', rol: 'Operario', aptitudes: [], vehiculo: '', limitaciones: '' },
-        { id: 'p_iacov', nombre: 'Iacov Ioan Danila', rol: 'Operario', aptitudes: [], vehiculo: '', limitaciones: '' },
-        { id: 'p_ivan', nombre: 'Iván Sanz', rol: 'Operario', aptitudes: [], vehiculo: '', limitaciones: '' },
-        { id: 'p_javier', nombre: 'Javier Monasterio', rol: 'Operario', aptitudes: [], vehiculo: '', limitaciones: '' },
-        { id: 'p_jesus_a', nombre: 'Jesús Alagarda', rol: 'Operario', aptitudes: [], vehiculo: '', limitaciones: '' },
-        { id: 'p_jose_v', nombre: 'José Vicente Lloris', rol: 'Operario', aptitudes: [], vehiculo: '', limitaciones: '' },
-        { id: 'p_juanma', nombre: 'Juanma Martínez', rol: 'Operario', aptitudes: [], vehiculo: '', limitaciones: '' },
-        { id: 'p_leo', nombre: 'Leo Arita', rol: 'Operario', aptitudes: [], vehiculo: '', limitaciones: '' },
-        { id: 'p_moises', nombre: 'Moisés Alagarda', rol: 'Operario', aptitudes: [], vehiculo: '', limitaciones: '' },
-        { id: 'p_narcis', nombre: 'Narcís Stan', rol: 'Operario', aptitudes: [], vehiculo: '', limitaciones: '' },
-        { id: 'p_pablo', nombre: 'Pablo Expósito', rol: 'Operario', aptitudes: [], vehiculo: '', limitaciones: '' },
-        { id: 'p_pasquale', nombre: 'Pasquale Panzarino', rol: 'Operario', aptitudes: [], vehiculo: '', limitaciones: '' },
-        { id: 'p_pedro', nombre: 'Pedro Paval', rol: 'Operario', aptitudes: [], vehiculo: '', limitaciones: '' },
-        { id: 'p_teo', nombre: 'Teo Croitoru', rol: 'Operario', aptitudes: [], vehiculo: '', limitaciones: '' }
+        { id: 'p_aiman', nombre: 'Aiman Ibrahim', rol: 'Operario', categoria: 'Jardinero', aptitudes: [], vehiculo: '', limitaciones: '' },
+        { id: 'p_christian', nombre: 'Christian Esquerdo', rol: 'Operario', categoria: 'Jardinero', aptitudes: [], vehiculo: '', limitaciones: '' },
+        { id: 'p_eric', nombre: 'Eric Wilde', rol: 'Operario', categoria: 'Jardinero', aptitudes: [], vehiculo: '', limitaciones: '' },
+        { id: 'p_fernando', nombre: 'Fernando Juana', rol: 'Operario', categoria: 'Jardinero', aptitudes: [], vehiculo: '', limitaciones: '' },
+        { id: 'p_iacov', nombre: 'Iacov Ioan Danila', rol: 'Operario', categoria: 'Jardinero', aptitudes: [], vehiculo: '', limitaciones: '' },
+        { id: 'p_ivan', nombre: 'Iván Sanz', rol: 'Operario', categoria: 'Jardinero', aptitudes: [], vehiculo: '', limitaciones: '' },
+        { id: 'p_javier', nombre: 'Javier Monasterio', rol: 'Operario', categoria: 'Jardinero', aptitudes: [], vehiculo: '', limitaciones: '' },
+        { id: 'p_jesus_a', nombre: 'Jesús Alagarda', rol: 'Operario', categoria: 'Jardinero', aptitudes: [], vehiculo: '', limitaciones: '' },
+        { id: 'p_jose_v', nombre: 'José Vicente Lloris', rol: 'Operario', categoria: 'Jardinero', aptitudes: [], vehiculo: '', limitaciones: '' },
+        { id: 'p_juanma', nombre: 'Juanma Martínez', rol: 'Operario', categoria: 'Jardinero', aptitudes: [], vehiculo: '', limitaciones: '' },
+        { id: 'p_leo', nombre: 'Leo Arita', rol: 'Operario', categoria: 'Jardinero', aptitudes: [], vehiculo: '', limitaciones: '' },
+        { id: 'p_moises', nombre: 'Moisés Alagarda', rol: 'Operario', categoria: 'Jardinero', aptitudes: [], vehiculo: '', limitaciones: '' },
+        { id: 'p_narcis', nombre: 'Narcís Stan', rol: 'Operario', categoria: 'Jardinero', aptitudes: [], vehiculo: '', limitaciones: '' },
+        { id: 'p_pablo', nombre: 'Pablo Expósito', rol: 'Operario', categoria: 'Jardinero', aptitudes: [], vehiculo: '', limitaciones: '' },
+        { id: 'p_pasquale', nombre: 'Pasquale Panzarino', rol: 'Operario', categoria: 'Jardinero', aptitudes: [], vehiculo: '', limitaciones: '' },
+        { id: 'p_pedro', nombre: 'Pedro Paval', rol: 'Operario', categoria: 'Jardinero', aptitudes: [], vehiculo: '', limitaciones: '' },
+        { id: 'p_teo', nombre: 'Teo Croitoru', rol: 'Operario', categoria: 'Jardinero', aptitudes: [], vehiculo: '', limitaciones: '' }
     ];
 
     const DEFAULT_REQUISITOS = [
@@ -106,18 +118,50 @@
             .replace(/'/g, '&#39;');
     }
 
+    function normalizePerson(p) {
+        let rol = p.rol || 'Operario';
+        let categoria = p.categoria || '';
+        if (rol === 'Responsable/Técnico') {
+            rol = 'Responsable';
+            if (!categoria) categoria = 'Técnico';
+        }
+        if (!categoria) {
+            categoria = rol === 'Responsable' ? 'Técnico' : 'Jardinero';
+        }
+        return {
+            id: p.id,
+            nombre: p.nombre || '',
+            rol,
+            categoria,
+            aptitudes: Array.isArray(p.aptitudes) ? p.aptitudes : [],
+            vehiculo: p.vehiculo || '',
+            limitaciones: p.limitaciones || ''
+        };
+    }
+
     function loadState() {
         try {
-            const raw = localStorage.getItem(STORAGE_KEY);
+            const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('suite_planificacion_cuadrillas_v1');
             if (raw) {
                 const parsed = JSON.parse(raw);
+                const roles = Array.isArray(parsed.roles) && parsed.roles.length ? parsed.roles : [...DEFAULT_ROLES];
+                const categorias = Array.isArray(parsed.categorias) && parsed.categorias.length ? parsed.categorias : [...DEFAULT_CATEGORIAS];
+                const personal = Array.isArray(parsed.personal) && parsed.personal.length
+                    ? parsed.personal.map(normalizePerson)
+                    : JSON.parse(JSON.stringify(DEFAULT_PERSONAL));
+                personal.forEach(p => {
+                    if (p.rol && !roles.includes(p.rol)) roles.push(p.rol);
+                    if (p.categoria && !categorias.includes(p.categoria)) categorias.push(p.categoria);
+                });
                 return {
                     weekStart: parsed.weekStart || formatISO(getMonday(new Date())),
                     showTarde: Boolean(parsed.showTarde),
                     showNoche: Boolean(parsed.showNoche),
                     showFindes: Boolean(parsed.showFindes),
                     forceVehiculos: Boolean(parsed.forceVehiculos),
-                    personal: Array.isArray(parsed.personal) && parsed.personal.length ? parsed.personal : [...DEFAULT_PERSONAL],
+                    roles,
+                    categorias,
+                    personal,
                     requisitos: Array.isArray(parsed.requisitos) ? parsed.requisitos : [...DEFAULT_REQUISITOS],
                     vehiculos: Array.isArray(parsed.vehiculos) ? parsed.vehiculos : [...DEFAULT_VEHICULOS],
                     imprevistos: Array.isArray(parsed.imprevistos) ? parsed.imprevistos : [...DEFAULT_IMPREVISTOS],
@@ -134,6 +178,8 @@
             showNoche: false,
             showFindes: false,
             forceVehiculos: false,
+            roles: [...DEFAULT_ROLES],
+            categorias: [...DEFAULT_CATEGORIAS],
             personal: JSON.parse(JSON.stringify(DEFAULT_PERSONAL)),
             requisitos: [...DEFAULT_REQUISITOS],
             vehiculos: [...DEFAULT_VEHICULOS],
@@ -144,9 +190,16 @@
     }
 
     let state = loadState();
-    let activeSubView = 'calendario'; // 'calendario' | 'personal' | 'catalogos'
+    let activeSubView = 'calendario'; // 'calendario' | 'personal' | 'asignaciones' | 'catalogos'
     let pendingSavePayload = null;
     let pendingAlerts = [];
+
+    // Filtros y paginación por listado (estilo otros módulos de la suite)
+    const ui = {
+        personal: { search: '', rol: 'ALL', categoria: 'ALL', sort: 'nombre_asc', page: 1, size: 10 },
+        asignaciones: { search: '', turno: 'ALL', sort: 'fecha_desc', page: 1, size: 10 },
+        imprevistos: { search: '', page: 1, size: 10 }
+    };
 
     function saveState() {
         try {
@@ -154,6 +207,36 @@
         } catch (e) {
             console.warn('Error guardando planificación:', e);
         }
+    }
+
+    function paginate(items, cfg) {
+        const total = items.length;
+        const size = Number(cfg.size) || 0;
+        const totalPages = size > 0 ? Math.max(1, Math.ceil(total / size)) : 1;
+        if (cfg.page > totalPages) cfg.page = totalPages;
+        if (cfg.page < 1) cfg.page = 1;
+        const start = size > 0 ? (cfg.page - 1) * size : 0;
+        const end = size > 0 ? Math.min(start + size, total) : total;
+        return { visible: items.slice(start, end), start, end, total, totalPages, page: cfg.page, size };
+    }
+
+    function renderPaginationFooter(listKey, info, label) {
+        if (info.total === 0) return '';
+        if (info.size === 0 || info.totalPages <= 1) {
+            return `<div class="pt-2.5 text-[11px] text-gray-500 dark:text-gray-400">Mostrando <strong>${info.start + 1}–${info.end}</strong> de <strong>${info.total}</strong> ${esc(label)}</div>`;
+        }
+        return `
+            <div class="flex flex-col sm:flex-row items-center justify-between gap-2 pt-3 mt-3 border-t border-gray-100 dark:border-gray-700 text-xs text-gray-600 dark:text-gray-300">
+                <div>Mostrando <strong>${info.start + 1}–${info.end}</strong> de <strong>${info.total}</strong> ${esc(label)}</div>
+                <div class="flex items-center gap-1.5">
+                    <button type="button" onclick="planGoPage('${listKey}', 1)" ${info.page === 1 ? 'disabled' : ''} class="px-2 py-1 rounded-lg border border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-700 disabled:opacity-40 font-semibold">&laquo;</button>
+                    <button type="button" onclick="planGoPage('${listKey}', ${info.page - 1})" ${info.page === 1 ? 'disabled' : ''} class="px-2.5 py-1 rounded-lg border border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-700 disabled:opacity-40 font-semibold">Anterior</button>
+                    <span class="px-2 font-bold">Página ${info.page} de ${info.totalPages}</span>
+                    <button type="button" onclick="planGoPage('${listKey}', ${info.page + 1})" ${info.page === info.totalPages ? 'disabled' : ''} class="px-2.5 py-1 rounded-lg border border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-700 disabled:opacity-40 font-semibold">Siguiente</button>
+                    <button type="button" onclick="planGoPage('${listKey}', ${info.totalPages})" ${info.page === info.totalPages ? 'disabled' : ''} class="px-2 py-1 rounded-lg border border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-700 disabled:opacity-40 font-semibold">&raquo;</button>
+                </div>
+            </div>
+        `;
     }
 
     function injectPrintStyles() {
@@ -243,34 +326,32 @@
         const assignedPeople = state.personal.filter(p => asig.operariosIds.includes(p.id));
         const opCount = assignedPeople.length;
 
-        // 1. Min / Max operarios
         if (asig.minOp && opCount < Number(asig.minOp)) {
-            alerts.push(`Faltan operarios: se requiere un mínimo de ${asig.minOp} y hay ${opCount}.`);
+            alerts.push(`Faltan personas: se requiere un mínimo de ${asig.minOp} y hay ${opCount}.`);
         }
         if (asig.maxOp && opCount > Number(asig.maxOp)) {
-            alerts.push(`Exceso de operarios: el máximo recomendado es ${asig.maxOp} y hay ${opCount}.`);
+            alerts.push(`Exceso de personas: el máximo recomendado es ${asig.maxOp} y hay ${opCount}.`);
         }
 
-        // 2. Requisitos / aptitudes
         (asig.requisitos || []).forEach(req => {
             if (req === 'Sensible a la lluvia') {
                 alerts.push('Requisito "Sensible a la lluvia": revisar previsión meteorológica.');
             } else {
-                const hasQualified = assignedPeople.some(p => (p.aptitudes || []).includes(req));
+                const hasQualified = assignedPeople.some(p =>
+                    (p.aptitudes || []).includes(req) || p.categoria === req
+                );
                 if (!hasQualified) {
-                    alerts.push(`Ningún operario asignado tiene el requisito "${req}".`);
+                    alerts.push(`Ninguna persona asignada tiene el requisito/categoría "${req}".`);
                 }
             }
         });
 
-        // 3. Limitaciones / Observaciones de seguridad del personal
         assignedPeople.forEach(p => {
             if (p.limitaciones && p.limitaciones.trim()) {
                 alerts.push(`Seguridad (${p.nombre}): ${p.limitaciones.trim()}`);
             }
         });
 
-        // 4. Descanso post-nocturno
         if (asig.turno === 'manana') {
             const prevDay = addDays(asig.fecha, -1);
             const workedNightPrev = state.asignaciones.filter(a => a.id !== asig.id && a.fecha === prevDay && a.turno === 'noche');
@@ -287,7 +368,6 @@
             alerts.push('Turno nocturno activo: recuerda planificar el descanso post-nocturno del equipo.');
         }
 
-        // 5. Control de vehículos (aviso suave por defecto + opción forzar)
         if (asig.vehiculo) {
             const clash = state.asignaciones.find(a =>
                 a.id !== asig.id &&
@@ -301,7 +381,6 @@
             }
         }
 
-        // 6. Solapamiento de persona en mismo día y turno
         assignedPeople.forEach(p => {
             const clashP = state.asignaciones.find(a =>
                 a.id !== asig.id &&
@@ -317,6 +396,20 @@
         return alerts;
     }
 
+    function getRolBadgeClass(rol) {
+        if (rol === 'Responsable') return 'bg-indigo-100 text-indigo-800 dark:bg-indigo-900/40 dark:text-indigo-200';
+        if (rol === 'Operario') return 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-200';
+        return 'bg-purple-100 text-purple-800 dark:bg-purple-900/40 dark:text-purple-200';
+    }
+
+    function getCategoriaBadgeClass(cat) {
+        if (cat === 'Técnico') return 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200';
+        if (cat === 'Oficial') return 'bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-200';
+        if (cat === 'Jardinero') return 'bg-lime-100 text-lime-800 dark:bg-lime-900/40 dark:text-lime-200';
+        if (cat === 'Auxiliar') return 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200';
+        return 'bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-200';
+    }
+
     // ---------- RENDER PRINCIPAL ----------
     function renderModule() {
         const container = document.getElementById('sectionPlanificacion');
@@ -327,7 +420,7 @@
 
         container.innerHTML = `
             <div class="space-y-4">
-                <!-- Barra superior de herramientas -->
+                <!-- Barra superior de pestañas y acciones -->
                 <div class="plan-no-print bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-4">
                     <div class="flex flex-wrap items-center justify-between gap-3">
                         <div class="flex flex-wrap items-center gap-2">
@@ -339,9 +432,13 @@
                                 class="px-3 py-1.5 rounded-lg text-sm font-semibold transition ${activeSubView === 'personal' ? 'bg-brand-600 text-white' : 'bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-200'}">
                                 <i class="fa-solid fa-users mr-1.5"></i>Personal (${state.personal.length})
                             </button>
+                            <button type="button" onclick="planSetSubView('asignaciones')"
+                                class="px-3 py-1.5 rounded-lg text-sm font-semibold transition ${activeSubView === 'asignaciones' ? 'bg-brand-600 text-white' : 'bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-200'}">
+                                <i class="fa-solid fa-list-check mr-1.5"></i>Asignaciones (${state.asignaciones.length})
+                            </button>
                             <button type="button" onclick="planSetSubView('catalogos')"
                                 class="px-3 py-1.5 rounded-lg text-sm font-semibold transition ${activeSubView === 'catalogos' ? 'bg-brand-600 text-white' : 'bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-200'}">
-                                <i class="fa-solid fa-sliders mr-1.5"></i>Requisitos y Vehículos
+                                <i class="fa-solid fa-sliders mr-1.5"></i>Catálogos y Roles
                             </button>
                         </div>
 
@@ -363,7 +460,6 @@
 
                     ${activeSubView === 'calendario' ? `
                     <div class="mt-3 pt-3 border-t border-gray-100 dark:border-gray-700 flex flex-wrap items-center justify-between gap-3">
-                        <!-- Navegación de semana -->
                         <div class="flex items-center gap-2">
                             <button type="button" onclick="planShiftWeek(-7)" class="px-2.5 py-1 rounded bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 text-sm">
                                 <i class="fa-solid fa-chevron-left"></i>
@@ -382,7 +478,6 @@
                             </span>
                         </div>
 
-                        <!-- Conmutadores rápidos -->
                         <div class="flex flex-wrap items-center gap-2">
                             <button type="button" onclick="planToggleFlag('showTarde')"
                                 class="px-2.5 py-1 rounded-full text-xs font-semibold border transition ${state.showTarde ? 'bg-amber-500 text-white border-amber-500' : 'bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 border-gray-300 dark:border-gray-600'}">
@@ -405,15 +500,15 @@
                     ` : ''}
                 </div>
 
-                <!-- Contenido según sub-vista -->
+                <!-- Contenido según pestaña -->
                 <div id="planSubViewBody">
                     ${activeSubView === 'calendario' ? renderCalendarView() : ''}
                     ${activeSubView === 'personal' ? renderPersonalView() : ''}
+                    ${activeSubView === 'asignaciones' ? renderAsignacionesView() : ''}
                     ${activeSubView === 'catalogos' ? renderCatalogosView() : ''}
                 </div>
             </div>
 
-            <!-- Contenedor de modales internos del módulo -->
             <div id="planModalRoot"></div>
         `;
     }
@@ -508,19 +603,67 @@
     }
 
     function renderPersonalView() {
-        const resp = state.personal.filter(p => p.rol === 'Responsable/Técnico');
-        const ops = state.personal.filter(p => p.rol !== 'Responsable/Técnico');
+        const cfg = ui.personal;
+        const q = cfg.search.toLowerCase().trim();
+
+        let filtered = state.personal.filter(p => {
+            if (cfg.rol !== 'ALL' && p.rol !== cfg.rol) return false;
+            if (cfg.categoria !== 'ALL' && p.categoria !== cfg.categoria) return false;
+            if (q) {
+                const hay = `${p.nombre} ${p.rol} ${p.categoria} ${p.vehiculo} ${(p.aptitudes || []).join(' ')} ${p.limitaciones}`.toLowerCase();
+                if (!hay.includes(q)) return false;
+            }
+            return true;
+        });
+
+        filtered.sort((a, b) => {
+            if (cfg.sort === 'nombre_asc') return a.nombre.localeCompare(b.nombre, 'es');
+            if (cfg.sort === 'nombre_desc') return b.nombre.localeCompare(a.nombre, 'es');
+            if (cfg.sort === 'rol_asc') return a.rol.localeCompare(b.rol, 'es') || a.nombre.localeCompare(b.nombre, 'es');
+            if (cfg.sort === 'cat_asc') return a.categoria.localeCompare(b.categoria, 'es') || a.nombre.localeCompare(b.nombre, 'es');
+            return 0;
+        });
+
+        const pageInfo = paginate(filtered, cfg);
 
         return `
             <div class="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-4 space-y-4">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                        <h3 class="font-bold text-gray-900 dark:text-white">Plantilla de Personal (${state.personal.length})</h3>
-                        <p class="text-xs text-gray-500">Responsables/Técnicos: ${resp.length} · Operarios: ${ops.length}. Todo editable con limitaciones y observaciones de seguridad.</p>
+                        <h3 class="font-bold text-gray-900 dark:text-white">Plantilla de Personal (${filtered.length} de ${state.personal.length})</h3>
+                        <p class="text-xs text-gray-500">El <strong>Rol</strong> (función de gestión) y la <strong>Categoría</strong> (${esc(state.categorias.join('; '))}) son independientes y editables.</p>
                     </div>
                     <button type="button" onclick="planOpenPersonalModal()" class="px-3 py-1.5 rounded-lg text-sm font-semibold bg-emerald-600 hover:bg-emerald-700 text-white">
                         <i class="fa-solid fa-user-plus mr-1"></i>Alta de Personal
                     </button>
+                </div>
+
+                <!-- Filtros, ordenación y tamaño de página -->
+                <div class="flex flex-wrap items-center gap-2 text-xs bg-gray-50 dark:bg-gray-900/40 p-3 rounded-xl border border-gray-200 dark:border-gray-700">
+                    <div class="relative flex-1 min-w-[190px]">
+                        <i class="fa-solid fa-magnifying-glass absolute left-2.5 top-2.5 text-gray-400"></i>
+                        <input type="text" value="${esc(cfg.search)}" oninput="planUpdateFilter('personal','search',this.value)" placeholder="Buscar nombre, aptitud, vehículo..." class="w-full pl-8 pr-2.5 py-1.5 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800">
+                    </div>
+                    <select onchange="planUpdateFilter('personal','rol',this.value)" class="px-2.5 py-1.5 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 font-semibold">
+                        <option value="ALL" ${cfg.rol === 'ALL' ? 'selected' : ''}>Todos los Roles</option>
+                        ${state.roles.map(r => `<option value="${esc(r)}" ${cfg.rol === r ? 'selected' : ''}>${esc(r)}</option>`).join('')}
+                    </select>
+                    <select onchange="planUpdateFilter('personal','categoria',this.value)" class="px-2.5 py-1.5 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 font-semibold">
+                        <option value="ALL" ${cfg.categoria === 'ALL' ? 'selected' : ''}>Todas las Categorías</option>
+                        ${state.categorias.map(c => `<option value="${esc(c)}" ${cfg.categoria === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
+                    </select>
+                    <select onchange="planUpdateFilter('personal','sort',this.value)" class="px-2.5 py-1.5 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 font-semibold">
+                        <option value="nombre_asc" ${cfg.sort === 'nombre_asc' ? 'selected' : ''}>Nombre (A–Z)</option>
+                        <option value="nombre_desc" ${cfg.sort === 'nombre_desc' ? 'selected' : ''}>Nombre (Z–A)</option>
+                        <option value="rol_asc" ${cfg.sort === 'rol_asc' ? 'selected' : ''}>Por Rol</option>
+                        <option value="cat_asc" ${cfg.sort === 'cat_asc' ? 'selected' : ''}>Por Categoría</option>
+                    </select>
+                    <select onchange="planUpdatePageSize('personal', this.value)" class="px-2.5 py-1.5 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 font-bold">
+                        <option value="10" ${cfg.size == 10 ? 'selected' : ''}>10 / pág</option>
+                        <option value="20" ${cfg.size == 20 ? 'selected' : ''}>20 / pág</option>
+                        <option value="50" ${cfg.size == 50 ? 'selected' : ''}>50 / pág</option>
+                        <option value="0" ${cfg.size == 0 ? 'selected' : ''}>Todos</option>
+                    </select>
                 </div>
 
                 <div class="overflow-x-auto">
@@ -528,7 +671,8 @@
                         <thead>
                             <tr class="bg-gray-50 dark:bg-gray-900/50 text-left text-xs text-gray-600 dark:text-gray-300">
                                 <th class="p-2 border border-gray-200 dark:border-gray-700">Nombre</th>
-                                <th class="p-2 border border-gray-200 dark:border-gray-700">Rol</th>
+                                <th class="p-2 border border-gray-200 dark:border-gray-700">Rol (Gestión)</th>
+                                <th class="p-2 border border-gray-200 dark:border-gray-700">Categoría</th>
                                 <th class="p-2 border border-gray-200 dark:border-gray-700">Aptitudes / Requisitos</th>
                                 <th class="p-2 border border-gray-200 dark:border-gray-700">Vehículo habitual</th>
                                 <th class="p-2 border border-gray-200 dark:border-gray-700">Limitaciones / Seguridad</th>
@@ -536,13 +680,14 @@
                             </tr>
                         </thead>
                         <tbody>
-                            ${state.personal.map(p => `
+                            ${pageInfo.visible.length ? pageInfo.visible.map(p => `
                                 <tr class="hover:bg-gray-50 dark:hover:bg-gray-700/30">
                                     <td class="p-2 border border-gray-200 dark:border-gray-700 font-medium text-gray-900 dark:text-white">${esc(p.nombre)}</td>
                                     <td class="p-2 border border-gray-200 dark:border-gray-700">
-                                        <span class="text-xs px-2 py-0.5 rounded-full ${p.rol === 'Responsable/Técnico' ? 'bg-indigo-100 text-indigo-800 dark:bg-indigo-900/40 dark:text-indigo-200' : 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-200'}">
-                                            ${esc(p.rol)}
-                                        </span>
+                                        <span class="text-xs px-2 py-0.5 rounded-full font-semibold ${getRolBadgeClass(p.rol)}">${esc(p.rol)}</span>
+                                    </td>
+                                    <td class="p-2 border border-gray-200 dark:border-gray-700">
+                                        <span class="text-xs px-2 py-0.5 rounded-full font-semibold ${getCategoriaBadgeClass(p.categoria)}">${esc(p.categoria)}</span>
                                     </td>
                                     <td class="p-2 border border-gray-200 dark:border-gray-700">
                                         <div class="flex flex-wrap gap-1">
@@ -556,10 +701,109 @@
                                         <button type="button" onclick="planDeletePersonal('${p.id}')" class="px-2 py-1 text-xs rounded bg-red-100 text-red-700 hover:bg-red-200">Baja</button>
                                     </td>
                                 </tr>
-                            `).join('')}
+                            `).join('') : `<tr><td colspan="7" class="p-6 text-center text-xs text-gray-400">No hay registros que coincidan con el filtro.</td></tr>`}
                         </tbody>
                     </table>
                 </div>
+
+                ${renderPaginationFooter('personal', pageInfo, 'personas')}
+            </div>
+        `;
+    }
+
+    function renderAsignacionesView() {
+        const cfg = ui.asignaciones;
+        const q = cfg.search.toLowerCase().trim();
+
+        let filtered = state.asignaciones.filter(a => {
+            if (cfg.turno !== 'ALL' && a.turno !== cfg.turno) return false;
+            if (q) {
+                const names = (a.operariosIds || []).map(id => state.personal.find(x => x.id === id)?.nombre || '').join(' ');
+                const hay = `${a.titulo} ${a.fecha} ${a.turno} ${a.vehiculo} ${names} ${(a.requisitos || []).join(' ')} ${a.notas}`.toLowerCase();
+                if (!hay.includes(q)) return false;
+            }
+            return true;
+        });
+
+        filtered.sort((a, b) => {
+            if (cfg.sort === 'fecha_desc') return (b.fecha || '').localeCompare(a.fecha || '');
+            if (cfg.sort === 'fecha_asc') return (a.fecha || '').localeCompare(b.fecha || '');
+            if (cfg.sort === 'titulo_asc') return (a.titulo || '').localeCompare(b.titulo || '', 'es');
+            return 0;
+        });
+
+        const pageInfo = paginate(filtered, cfg);
+
+        return `
+            <div class="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-4 space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <h3 class="font-bold text-gray-900 dark:text-white">Listado de Asignaciones (${filtered.length} de ${state.asignaciones.length})</h3>
+                        <p class="text-xs text-gray-500">Vista tabular de todas las tareas planificadas con filtros, ordenación y paginación.</p>
+                    </div>
+                    <button type="button" onclick="planOpenAsignacionModal()" class="px-3 py-1.5 rounded-lg text-sm font-semibold bg-emerald-600 hover:bg-emerald-700 text-white">
+                        <i class="fa-solid fa-plus mr-1"></i>Nueva Asignación
+                    </button>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2 text-xs bg-gray-50 dark:bg-gray-900/40 p-3 rounded-xl border border-gray-200 dark:border-gray-700">
+                    <div class="relative flex-1 min-w-[190px]">
+                        <i class="fa-solid fa-magnifying-glass absolute left-2.5 top-2.5 text-gray-400"></i>
+                        <input type="text" value="${esc(cfg.search)}" oninput="planUpdateFilter('asignaciones','search',this.value)" placeholder="Buscar obra, persona, vehículo..." class="w-full pl-8 pr-2.5 py-1.5 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800">
+                    </div>
+                    <select onchange="planUpdateFilter('asignaciones','turno',this.value)" class="px-2.5 py-1.5 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 font-semibold">
+                        <option value="ALL" ${cfg.turno === 'ALL' ? 'selected' : ''}>Todos los Turnos</option>
+                        <option value="manana" ${cfg.turno === 'manana' ? 'selected' : ''}>Mañana</option>
+                        <option value="tarde" ${cfg.turno === 'tarde' ? 'selected' : ''}>Tarde</option>
+                        <option value="noche" ${cfg.turno === 'noche' ? 'selected' : ''}>Noche</option>
+                    </select>
+                    <select onchange="planUpdateFilter('asignaciones','sort',this.value)" class="px-2.5 py-1.5 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 font-semibold">
+                        <option value="fecha_desc" ${cfg.sort === 'fecha_desc' ? 'selected' : ''}>Fecha (más reciente)</option>
+                        <option value="fecha_asc" ${cfg.sort === 'fecha_asc' ? 'selected' : ''}>Fecha (más antigua)</option>
+                        <option value="titulo_asc" ${cfg.sort === 'titulo_asc' ? 'selected' : ''}>Obra / Tarea (A–Z)</option>
+                    </select>
+                    <select onchange="planUpdatePageSize('asignaciones', this.value)" class="px-2.5 py-1.5 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 font-bold">
+                        <option value="10" ${cfg.size == 10 ? 'selected' : ''}>10 / pág</option>
+                        <option value="20" ${cfg.size == 20 ? 'selected' : ''}>20 / pág</option>
+                        <option value="50" ${cfg.size == 50 ? 'selected' : ''}>50 / pág</option>
+                        <option value="0" ${cfg.size == 0 ? 'selected' : ''}>Todos</option>
+                    </select>
+                </div>
+
+                <div class="overflow-x-auto">
+                    <table class="w-full text-sm border-collapse">
+                        <thead>
+                            <tr class="bg-gray-50 dark:bg-gray-900/50 text-left text-xs text-gray-600 dark:text-gray-300">
+                                <th class="p-2 border border-gray-200 dark:border-gray-700">Fecha</th>
+                                <th class="p-2 border border-gray-200 dark:border-gray-700">Turno</th>
+                                <th class="p-2 border border-gray-200 dark:border-gray-700">Obra / Tarea</th>
+                                <th class="p-2 border border-gray-200 dark:border-gray-700">Vehículo</th>
+                                <th class="p-2 border border-gray-200 dark:border-gray-700">Equipo</th>
+                                <th class="p-2 border border-gray-200 dark:border-gray-700 text-right">Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${pageInfo.visible.length ? pageInfo.visible.map(a => {
+                                const names = (a.operariosIds || []).map(id => state.personal.find(x => x.id === id)?.nombre || '').filter(Boolean);
+                                return `
+                                    <tr class="hover:bg-gray-50 dark:hover:bg-gray-700/30">
+                                        <td class="p-2 border border-gray-200 dark:border-gray-700 font-mono text-xs whitespace-nowrap">${esc(a.fecha)}</td>
+                                        <td class="p-2 border border-gray-200 dark:border-gray-700 text-xs capitalize">${esc(a.turno)}</td>
+                                        <td class="p-2 border border-gray-200 dark:border-gray-700 font-medium text-gray-900 dark:text-white">${esc(a.titulo)}</td>
+                                        <td class="p-2 border border-gray-200 dark:border-gray-700 text-xs">${a.vehiculo ? esc(a.vehiculo) : '—'}</td>
+                                        <td class="p-2 border border-gray-200 dark:border-gray-700 text-xs">${names.length ? names.map(esc).join(', ') : '<span class="text-gray-400">Sin asignar</span>'}</td>
+                                        <td class="p-2 border border-gray-200 dark:border-gray-700 text-right whitespace-nowrap">
+                                            <button type="button" onclick="planOpenAsignacionModal('${a.id}')" class="px-2 py-1 text-xs rounded bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 mr-1">Editar</button>
+                                            <button type="button" onclick="planDeleteAsignacion('${a.id}')" class="px-2 py-1 text-xs rounded bg-red-100 text-red-700 hover:bg-red-200">Eliminar</button>
+                                        </td>
+                                    </tr>
+                                `;
+                            }).join('') : `<tr><td colspan="6" class="p-6 text-center text-xs text-gray-400">No hay asignaciones registradas.</td></tr>`}
+                        </tbody>
+                    </table>
+                </div>
+
+                ${renderPaginationFooter('asignaciones', pageInfo, 'asignaciones')}
             </div>
         `;
     }
@@ -567,9 +811,49 @@
     function renderCatalogosView() {
         return `
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <!-- Roles (editable, permite crear más roles) -->
+                <div class="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-4 space-y-3">
+                    <div>
+                        <h3 class="font-bold text-gray-900 dark:text-white">Roles de Gestión (Editable)</h3>
+                        <p class="text-[11px] text-gray-500">Función organizativa dentro del grupo (ej: Responsable, Operario, Encargado, Coordinador...).</p>
+                    </div>
+                    <div class="flex gap-2">
+                        <input id="planNewRolInput" type="text" placeholder="Ej: Encargado, Coordinador, Prácticas..." class="flex-1 px-3 py-1.5 text-sm rounded-lg border border-gray-300 dark:border-gray-600 dark:bg-gray-900">
+                        <button type="button" onclick="planAddRol()" class="px-3 py-1.5 rounded-lg text-sm font-semibold bg-brand-600 text-white">Añadir</button>
+                    </div>
+                    <div class="flex flex-wrap gap-2">
+                        ${state.roles.map((r, idx) => `
+                            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold ${getRolBadgeClass(r)}">
+                                ${esc(r)}
+                                ${state.roles.length > 1 ? `<button type="button" onclick="planRemoveRol(${idx})" class="hover:text-red-600 font-bold">&times;</button>` : ''}
+                            </span>
+                        `).join('')}
+                    </div>
+                </div>
+
+                <!-- Categorías profesionales -->
+                <div class="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-4 space-y-3">
+                    <div>
+                        <h3 class="font-bold text-gray-900 dark:text-white">Categorías Profesionales (Editable)</h3>
+                        <p class="text-[11px] text-gray-500">Clasificación categórica (Técnico, Oficial, Jardinero, Auxiliar...).</p>
+                    </div>
+                    <div class="flex gap-2">
+                        <input id="planNewCatInput" type="text" placeholder="Ej: Capataz, Peón especializado..." class="flex-1 px-3 py-1.5 text-sm rounded-lg border border-gray-300 dark:border-gray-600 dark:bg-gray-900">
+                        <button type="button" onclick="planAddCategoria()" class="px-3 py-1.5 rounded-lg text-sm font-semibold bg-brand-600 text-white">Añadir</button>
+                    </div>
+                    <div class="flex flex-wrap gap-2">
+                        ${state.categorias.map((c, idx) => `
+                            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold ${getCategoriaBadgeClass(c)}">
+                                ${esc(c)}
+                                ${state.categorias.length > 1 ? `<button type="button" onclick="planRemoveCategoria(${idx})" class="hover:text-red-600 font-bold">&times;</button>` : ''}
+                            </span>
+                        `).join('')}
+                    </div>
+                </div>
+
                 <!-- Requisitos -->
                 <div class="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-4 space-y-3">
-                    <h3 class="font-bold text-gray-900 dark:text-white">Catálogo de Requisitos</h3>
+                    <h3 class="font-bold text-gray-900 dark:text-white">Catálogo de Requisitos / Aptitudes</h3>
                     <div class="flex gap-2">
                         <input id="planNewReqInput" type="text" placeholder="Ej: Carnet Carretilla, Poda..." class="flex-1 px-3 py-1.5 text-sm rounded-lg border border-gray-300 dark:border-gray-600 dark:bg-gray-900">
                         <button type="button" onclick="planAddRequisito()" class="px-3 py-1.5 rounded-lg text-sm font-semibold bg-brand-600 text-white">Añadir</button>
@@ -656,7 +940,7 @@
                             </select>
                         </div>
                         <div>
-                            <label class="block text-xs font-semibold mb-1">Mín. / Máx. Operarios</label>
+                            <label class="block text-xs font-semibold mb-1">Mín. / Máx. Personas</label>
                             <div class="flex gap-2">
                                 <input id="planAsigMin" type="number" min="0" value="${data.minOp ?? 1}" class="w-1/2 px-3 py-1.5 rounded-lg border border-gray-300 dark:border-gray-600 dark:bg-gray-900" placeholder="Mín">
                                 <input id="planAsigMax" type="number" min="1" value="${data.maxOp ?? 6}" class="w-1/2 px-3 py-1.5 rounded-lg border border-gray-300 dark:border-gray-600 dark:bg-gray-900" placeholder="Máx">
@@ -684,7 +968,7 @@
                             <label class="block text-xs font-semibold mb-1">Asignar Personal (${state.personal.length})</label>
                             <div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5 max-h-44 overflow-y-auto p-2 border border-gray-200 dark:border-gray-700 rounded-lg">
                                 ${state.personal.map(p => `
-                                    <label class="inline-flex items-center gap-1.5 text-xs cursor-pointer truncate" title="${esc(p.nombre)}${p.limitaciones ? ' — ⚠ ' + esc(p.limitaciones) : ''}">
+                                    <label class="inline-flex items-center gap-1.5 text-xs cursor-pointer truncate" title="${esc(p.nombre)} · ${esc(p.rol)} / ${esc(p.categoria)}${p.limitaciones ? ' — ⚠ ' + esc(p.limitaciones) : ''}">
                                         <input type="checkbox" name="planAsigOp" value="${p.id}" ${(data.operariosIds || []).includes(p.id) ? 'checked' : ''} class="rounded">
                                         <span class="truncate">${esc(p.nombre)}</span>
                                         ${p.limitaciones ? '<span class="text-amber-500">⚠</span>' : ''}
@@ -775,7 +1059,15 @@
 
     function openPersonalModal(id = null) {
         const existing = id ? state.personal.find(p => p.id === id) : null;
-        const p = existing || { id: '', nombre: '', rol: 'Operario', aptitudes: [], vehiculo: '', limitaciones: '' };
+        const p = existing || {
+            id: '',
+            nombre: '',
+            rol: state.roles.includes('Operario') ? 'Operario' : state.roles[0],
+            categoria: state.categorias.includes('Jardinero') ? 'Jardinero' : state.categorias[0],
+            aptitudes: [],
+            vehiculo: '',
+            limitaciones: ''
+        };
         const root = document.getElementById('planModalRoot');
         root.innerHTML = `
             <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onclick="if(event.target===this) planCloseModal()">
@@ -789,12 +1081,19 @@
                             <label class="block text-xs font-semibold mb-1">Nombre completo *</label>
                             <input id="planPersNombre" type="text" value="${esc(p.nombre)}" class="w-full px-3 py-1.5 rounded-lg border border-gray-300 dark:border-gray-600 dark:bg-gray-900">
                         </div>
-                        <div>
-                            <label class="block text-xs font-semibold mb-1">Rol</label>
-                            <select id="planPersRol" class="w-full px-3 py-1.5 rounded-lg border border-gray-300 dark:border-gray-600 dark:bg-gray-900">
-                                <option value="Responsable/Técnico" ${p.rol === 'Responsable/Técnico' ? 'selected' : ''}>Responsable/Técnico</option>
-                                <option value="Operario" ${p.rol !== 'Responsable/Técnico' ? 'selected' : ''}>Operario</option>
-                            </select>
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-xs font-semibold mb-1">Rol (Función de gestión)</label>
+                                <select id="planPersRol" class="w-full px-3 py-1.5 rounded-lg border border-gray-300 dark:border-gray-600 dark:bg-gray-900">
+                                    ${state.roles.map(r => `<option value="${esc(r)}" ${p.rol === r ? 'selected' : ''}>${esc(r)}</option>`).join('')}
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold mb-1">Categoría profesional</label>
+                                <select id="planPersCat" class="w-full px-3 py-1.5 rounded-lg border border-gray-300 dark:border-gray-600 dark:bg-gray-900">
+                                    ${state.categorias.map(c => `<option value="${esc(c)}" ${p.categoria === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
+                                </select>
+                            </div>
                         </div>
                         <div>
                             <label class="block text-xs font-semibold mb-1">Vehículo habitual</label>
@@ -885,6 +1184,23 @@
         activeSubView = v;
         renderModule();
     };
+    window.planUpdateFilter = function (listKey, field, val) {
+        if (!ui[listKey]) return;
+        ui[listKey][field] = val;
+        ui[listKey].page = 1;
+        renderModule();
+    };
+    window.planUpdatePageSize = function (listKey, val) {
+        if (!ui[listKey]) return;
+        ui[listKey].size = parseInt(val, 10) || 0;
+        ui[listKey].page = 1;
+        renderModule();
+    };
+    window.planGoPage = function (listKey, page) {
+        if (!ui[listKey]) return;
+        ui[listKey].page = Math.max(1, page);
+        renderModule();
+    };
     window.planShiftWeek = function (days) {
         state.weekStart = addDays(state.weekStart, days);
         saveState();
@@ -931,6 +1247,7 @@
             id: existingId || ('p_' + Date.now()),
             nombre,
             rol: document.getElementById('planPersRol').value,
+            categoria: document.getElementById('planPersCat').value,
             vehiculo: document.getElementById('planPersVeh').value,
             aptitudes: Array.from(document.querySelectorAll('input[name="planPersApt"]:checked')).map(el => el.value),
             limitaciones: document.getElementById('planPersLim').value.trim()
@@ -945,6 +1262,34 @@
     window.planDeletePersonal = function (id) {
         if (!confirm('¿Dar de baja a esta persona de la lista?')) return;
         state.personal = state.personal.filter(p => p.id !== id);
+        saveState();
+        renderModule();
+    };
+    window.planAddRol = function () {
+        const inp = document.getElementById('planNewRolInput');
+        const val = inp.value.trim();
+        if (!val || state.roles.includes(val)) return;
+        state.roles.push(val);
+        saveState();
+        renderModule();
+    };
+    window.planRemoveRol = function (idx) {
+        if (state.roles.length <= 1) return;
+        state.roles.splice(idx, 1);
+        saveState();
+        renderModule();
+    };
+    window.planAddCategoria = function () {
+        const inp = document.getElementById('planNewCatInput');
+        const val = inp.value.trim();
+        if (!val || state.categorias.includes(val)) return;
+        state.categorias.push(val);
+        saveState();
+        renderModule();
+    };
+    window.planRemoveCategoria = function (idx) {
+        if (state.categorias.length <= 1) return;
+        state.categorias.splice(idx, 1);
         saveState();
         renderModule();
     };
