@@ -1626,6 +1626,24 @@
             alert('Introduce un título para la obra / tarea.');
             return;
         }
+        const turnoVal = document.getElementById('planAsigTurno').value || 'manana';
+        const horaInicioVal = document.getElementById('planAsigHoraInicio').value || '';
+        const horaFinVal = document.getElementById('planAsigHoraFin').value || '';
+        if (horaInicioVal && horaFinVal) {
+            const iniMin = parseTimeToMinutes(horaInicioVal);
+            const finMin = parseTimeToMinutes(horaFinVal);
+            if (iniMin !== null && finMin !== null) {
+                if (turnoVal === 'noche') {
+                    if (iniMin === finMin) {
+                        alert('La hora de inicio y la hora de fin no pueden ser iguales.');
+                        return;
+                    }
+                } else if (iniMin >= finMin) {
+                    alert('La hora de inicio debe ser anterior a la hora de finalización.');
+                    return;
+                }
+            }
+        }
         const payload = {
             id: existingId || ('asig_' + Date.now()),
             titulo,
