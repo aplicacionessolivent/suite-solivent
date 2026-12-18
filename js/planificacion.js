@@ -347,18 +347,10 @@
     };
 
     function getResponsablesList() {
-        const list = (state.personal || [])
+        return (state.personal || [])
             .filter(p => p.rol === 'Responsable')
             .map(p => p.nombre)
             .filter(Boolean);
-        // Also include any custom author saved in syncMeta or used in existing tasks
-        if (syncMeta && syncMeta.author && !list.includes(syncMeta.author)) {
-            list.push(syncMeta.author);
-        }
-        (state.asignaciones || []).forEach(a => {
-            if (a.responsable && !list.includes(a.responsable)) list.push(a.responsable);
-        });
-        return list;
     }
 
     function matchesResponsableFilter(asig, filterVal) {
