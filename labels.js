@@ -282,6 +282,10 @@
         }
 
         function removeLabelItem(id) {
+            const item = labelItems.find(it => it.id === id);
+            if (!item) return;
+            const labelName = item.displayName || (item.file && item.file.name) || 'seleccionada';
+            if (!confirm(`¿Eliminar la etiqueta "${labelName}"?`)) return;
             labelItems = labelItems.filter(it => it.id !== id);
             updateLabelsUI();
         }
@@ -310,6 +314,9 @@
         }
 
         function resetAllLabels() {
+            const activeCount = getModeItems(currentLabelMode).length;
+            if (activeCount === 0) return;
+            if (!confirm(`¿Limpiar las ${activeCount} etiqueta(s) de este formato?`)) return;
             labelItems = labelItems.filter(it => (it.carrierMode || 3) !== currentLabelMode);
             currentPreviewSheet = 0;
             manualSheetCounts[currentLabelMode] = 1;

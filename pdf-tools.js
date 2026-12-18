@@ -125,7 +125,10 @@
         };
 
         window.removeItem = function(id) {
-            filesList = filesList.filter(item => item.id !== id);
+            const item = filesList.find(i => i.id === id);
+            if (!item) return;
+            if (!confirm(`¿Quitar el archivo "${item.name || 'PDF'}" de la lista?`)) return;
+            filesList = filesList.filter(i => i.id !== id);
             renderFileList();
         };
 
@@ -1456,6 +1459,7 @@ REGLAS:
         }
 
         function clearEditPdfWorkspace() {
+            if (!confirm(`¿Vaciar el editor y descartar los cambios no guardados de "${editPdfState.fileName || 'este PDF'}"?`)) return;
             editPdfState.rawBytes = null;
             editPdfState.pdfJsDoc = null;
             editPdfState.pages = [];
@@ -1712,6 +1716,7 @@ REGLAS:
         function deleteSelectedEdItem() {
             const pg = editPdfState.pages[editPdfState.currentPageIdx];
             if (!pg || !editPdfState.selectedItemId) return;
+            if (!confirm('¿Eliminar el elemento seleccionado de la página?')) return;
             pg.items = pg.items.filter(i => i.id !== editPdfState.selectedItemId);
             editPdfState.selectedItemId = null;
             renderEditPdfOverlayItems();

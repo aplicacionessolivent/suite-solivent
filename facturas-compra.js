@@ -1326,6 +1326,9 @@ function moveFcRouteStep(idx, delta) {
 }
 
 function removeFcRouteStep(idx) {
+    const uid = fcRouteEditorTempIds[idx];
+    const u = typeof getFcUserById === 'function' ? getFcUserById(uid) : null;
+    if (!confirm(`¿Quitar a "${u ? u.name : 'este revisor'}" de la ruta?`)) return;
     fcRouteEditorTempIds.splice(idx, 1);
     renderFcRouteEditor();
 }

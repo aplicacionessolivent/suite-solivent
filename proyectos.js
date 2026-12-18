@@ -1160,9 +1160,50 @@
             return '';
         }
 
+        let projectsViewMode = localStorage.getItem('solivent_proyectos_view') || 'list';
+
+        function setProjectsViewMode(mode) {
+            projectsViewMode = mode === 'cards' ? 'cards' : 'list';
+            localStorage.setItem('solivent_proyectos_view', projectsViewMode);
+            renderProjectsList();
+        }
+
+        function printProjectById(prjId) {
+            const prevId = currentDetailProjectId;
+            currentDetailProjectId = prjId;
+            try {
+                printCurrentProjectReport();
+            } finally {
+                currentDetailProjectId = prevId;
+            }
+        }
+
+        async function deleteProjectById(prjId) {
+            const prevId = currentDetailProjectId;
+            currentDetailProjectId = prjId;
+            await deleteCurrentProject();
+            if (currentDetailProjectId === prjId) {
+                currentDetailProjectId = prevId;
+            }
+        }
+
         function renderProjectsList() {
             const container = document.getElementById('projectsGridContainer');
             if (!container) return;
+
+            const btnList = document.getElementById('btnProjectsViewList');
+            const btnCards = document.getElementById('btnProjectsViewCards');
+            if (btnList && btnCards) {
+                if (projectsViewMode === 'list') {
+                    btnList.className = 'px-2.5 py-1 rounded-md font-bold text-[11px] bg-brand-600 text-white transition flex items-center gap-1';
+                    btnCards.className = 'px-2.5 py-1 rounded-md font-bold text-[11px] text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition flex items-center gap-1';
+                    container.className = 'bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700 shadow-sm overflow-x-auto';
+                } else {
+                    btnCards.className = 'px-2.5 py-1 rounded-md font-bold text-[11px] bg-brand-600 text-white transition flex items-center gap-1';
+                    btnList.className = 'px-2.5 py-1 rounded-md font-bold text-[11px] text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition flex items-center gap-1';
+                    container.className = 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4';
+                }
+            }
 
             const search = (document.getElementById('prjSearchInput')?.value || '').toLowerCase().trim();
             const typeFilter = document.getElementById('prjTypeFilter')?.value || 'ALL';
@@ -1211,6 +1252,9 @@
                 return matchSearch && matchType && matchStatus && matchOwner;
             });
 
+            const countLabel = document.getElementById('projectsCount');
+            if (countLabel) countLabel.textContent = list.length;
+
             if (list.length === 0) {
                 container.innerHTML = `
                     <div class="col-span-full text-center py-12 bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700">
@@ -1220,6 +1264,76 @@
                             <i class="fa-solid fa-plus mr-1"></i> Crear Primer Proyecto
                         </button>
                     </div>
+                `;
+                return;
+            }
+
+            if (projectsViewMode === 'list') {
+                container.innerHTML = `
+                    <table class="w-full text-left border-collapse text-xs">
+                        <thead>
+                            <tr class="border-b border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-700/40 text-[11px] uppercase text-gray-500 dark:text-gray-400">
+                                <th class="py-2.5 px-3">Código</th>
+                                <th class="py-2.5 px-2">Título / Tipo</th>
+                                <th class="py-2.5 px-2">Cliente / Organismo</th>
+                                <th class="py-2.5 px-2">Estado</th>
+                                <th class="py-2.5 px-2 whitespace-nowrap">Fecha límite</th>
+                                <th class="py-2.5 px-2 text-center">Docs</th>
+                                <th class="py-2.5 px-3 text-right">Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-gray-100 dark:divide-gray-700/60">
+                            ${list.map(p => {
+                                const docCount = (p.documents || []).length;
+                                return `
+                                    <tr class="hover:bg-blue-50/50 dark:hover:bg-gray-700/40 transition">
+                                        <td class="py-2 px-3 whitespace-nowrap">
+                                            <button type="button" onclick="openProjectDetailModal('${escapeJs(p.id)}')" class="font-mono font-bold text-xs px-2 py-0.5 rounded bg-brand-50 dark:bg-brand-900/40 text-brand-700 dark:text-brand-300 hover:underline">
+                                                ${escapeHtml(p.code || '-')}
+                                            </button>
+                                        </td>
+                                        <td class="py-2 px-2">
+                                            <div class="min-w-0">
+                                                <button type="button" onclick="openProjectDetailModal('${escapeJs(p.id)}')" class="font-bold text-gray-900 dark:text-white hover:text-brand-600 dark:hover:text-brand-400 text-left truncate max-w-[260px] block" title="${escapeHtml(p.title)}">
+                                                    ${escapeHtml(p.title || '-')}
+                                                </button>
+                                                <div class="text-[11px] text-gray-500 dark:text-gray-400 uppercase tracking-wide truncate max-w-[260px]">
+                                                    ${escapeHtml(p.type || '-')}
+                                                </div>
+                                            </div>
+                                        </td>
+                                        <td class="py-2 px-2 max-w-[200px] truncate text-gray-700 dark:text-gray-200 font-medium" title="${escapeHtml(p.client || '')}">
+                                            ${escapeHtml(p.client || '-')}
+                                        </td>
+                                        <td class="py-2 px-2 whitespace-nowrap">
+                                            <span class="text-[11px] font-bold px-2 py-0.5 rounded-full border ${getProjectStatusBadge(p.status)}">${escapeHtml(p.status || '-')}</span>
+                                        </td>
+                                        <td class="py-2 px-2 whitespace-nowrap font-medium text-gray-700 dark:text-gray-200">
+                                            ${p.deadline ? `<i class="fa-regular fa-calendar-check text-amber-500 mr-1"></i>${escapeHtml(p.deadline)}` : '<span class="text-gray-400">-</span>'}
+                                        </td>
+                                        <td class="py-2 px-2 text-center whitespace-nowrap">
+                                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 font-semibold text-[11px]">
+                                                <i class="fa-solid fa-paperclip text-amber-500 text-[10px]"></i> ${docCount}
+                                            </span>
+                                        </td>
+                                        <td class="py-2 px-3 text-right whitespace-nowrap">
+                                            <div class="inline-flex items-center gap-1">
+                                                <button type="button" onclick="openProjectDetailModal('${escapeJs(p.id)}')" class="p-1.5 text-brand-600 dark:text-brand-400 hover:bg-brand-50 dark:hover:bg-gray-700 rounded-lg transition" title="Abrir expediente">
+                                                    <i class="fa-solid fa-folder-open"></i>
+                                                </button>
+                                                <button type="button" onclick="printProjectById('${escapeJs(p.id)}')" class="p-1.5 text-gray-500 hover:text-brand-600 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition" title="Imprimir informe">
+                                                    <i class="fa-solid fa-print"></i>
+                                                </button>
+                                                <button type="button" onclick="deleteProjectById('${escapeJs(p.id)}')" class="p-1.5 text-gray-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-gray-700 rounded-lg transition" title="Eliminar proyecto">
+                                                    <i class="fa-solid fa-trash-can"></i>
+                                                </button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                `;
+                            }).join('')}
+                        </tbody>
+                    </table>
                 `;
                 return;
             }

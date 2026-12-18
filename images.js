@@ -237,12 +237,16 @@
 
         function removeImage(id) {
             const item = imageList.find(i => i.id === id);
-            if (item && item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+            if (!item) return;
+            if (!confirm(`¿Eliminar la imagen "${item.originalName || 'seleccionada'}" de la lista?`)) return;
+            if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
             imageList = imageList.filter(i => i.id !== id);
             renderImageList();
         }
 
         function clearAllImages() {
+            if (imageList.length === 0) return;
+            if (!confirm(`¿Vaciar las ${imageList.length} foto(s) cargadas?`)) return;
             imageList.forEach(item => {
                 if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
             });
