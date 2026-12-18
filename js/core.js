@@ -121,7 +121,8 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs
             { key: 'maquinaria', label: 'Maquinaria y Vehículos', icon: 'fa-solid fa-tractor', sectionId: 'sectionMaquinaria' },
             { key: 'mantenimiento', label: 'Control de Horas Mantenimiento', icon: 'fa-solid fa-tree', sectionId: 'sectionMantenimiento' },
             { key: 'proyectos', label: 'Gestión de Proyectos', icon: 'fa-solid fa-diagram-project', sectionId: 'sectionProyectos' },
-            { key: 'facturas_compra', label: 'Facturas de Compra', icon: 'fa-solid fa-file-invoice-dollar', sectionId: 'sectionFacturasCompra' }
+            { key: 'facturas_compra', label: 'Facturas de Compra', icon: 'fa-solid fa-file-invoice-dollar', sectionId: 'sectionFacturasCompra' },
+            { key: 'planificacion', label: 'Planificación Semanal de Cuadrillas', icon: 'fa-solid fa-users-gear', sectionId: 'sectionPlanificacion' }
         ];
 
         let activeTabKey = 'home';
@@ -141,7 +142,8 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs
             { key: 'maquinaria', label: 'Maquinaria y Vehículos', sub: 'Incidencias, inventario y vencimientos', icon: 'fa-solid fa-tractor' },
             { key: 'mantenimiento', label: 'Control Horas Mantenimiento', sub: 'Bolsa de horas, tarifas P1-P4 y partes', icon: 'fa-solid fa-tree' },
             { key: 'proyectos', label: 'Gestión de Proyectos', sub: 'Obras, licitaciones, histórico y docs', icon: 'fa-solid fa-diagram-project' },
-            { key: 'facturas_compra', label: 'Facturas de Compra', sub: 'Registro, carpeta servidor y visor PDF', icon: 'fa-solid fa-file-invoice-dollar' }
+            { key: 'facturas_compra', label: 'Facturas de Compra', sub: 'Registro, carpeta servidor y visor PDF', icon: 'fa-solid fa-file-invoice-dollar' },
+            { key: 'planificacion', label: 'Planificación de Cuadrillas', sub: 'Turnos, personal, alertas e imprevistos', icon: 'fa-solid fa-users-gear' }
         ];
 
         let draggedHomeKey = null;
@@ -1492,5 +1494,7 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs
                 initProjectsModule();
             } else if (tabKey === 'facturas_compra') {
                 if (typeof initFacturasCompraModule === 'function') initFacturasCompraModule();
+            } else if (tabKey === 'planificacion') {
+                if (typeof initPlanificacionModule === 'function') initPlanificacionModule();
             }
         }
