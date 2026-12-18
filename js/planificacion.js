@@ -568,6 +568,7 @@
                                                                 ${hasAlerts ? '<span title="Alertas saltadas" class="text-[10px] text-amber-600">⚠</span>' : ''}
                                                             </div>
                                                             ${(a.horaInicio || a.horaFin) ? `<div class="text-[10px] font-semibold text-sky-700 dark:text-sky-300 mt-0.5"><i class="fa-regular fa-clock mr-0.5"></i>${esc(a.horaInicio || '—')}–${esc(a.horaFin || '—')}</div>` : ''}
+                                                            ${(a.ubicacion || a.mapsUrl) ? `<div class="text-[10px] text-rose-600 dark:text-rose-400 mt-0.5 truncate" title="${esc(a.ubicacion || a.mapsUrl)}"><a href="${esc(a.mapsUrl || ('https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(a.ubicacion)))}" target="_blank" rel="noopener" onclick="event.stopPropagation()" class="hover:underline"><i class="fa-solid fa-location-dot mr-0.5"></i>${esc(a.ubicacion || 'Ver en Maps')}</a></div>` : ''}
                                                             ${a.vehiculo ? `<div class="text-[10px] text-indigo-600 dark:text-indigo-400 mt-0.5"><i class="fa-solid fa-truck mr-0.5"></i>${esc(a.vehiculo)}</div>` : ''}
                                                             ${names.length ? `<div class="text-[10px] text-gray-600 dark:text-gray-300 mt-1 leading-snug">${names.map(esc).join(', ')}</div>` : '<div class="text-[10px] italic text-gray-400 mt-1">Sin personal</div>'}
                                                             ${(a.requisitos || []).length ? `<div class="flex flex-wrap gap-0.5 mt-1">${a.requisitos.map(r => `<span class="text-[9px] px-1 py-0.5 rounded bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200">${esc(r)}</span>`).join('')}</div>` : ''}
@@ -720,7 +721,7 @@
             if (cfg.turno !== 'ALL' && a.turno !== cfg.turno) return false;
             if (q) {
                 const names = (a.operariosIds || []).map(id => state.personal.find(x => x.id === id)?.nombre || '').join(' ');
-                const hay = `${a.titulo} ${a.fecha} ${a.turno} ${a.vehiculo} ${names} ${(a.requisitos || []).join(' ')} ${a.notas}`.toLowerCase();
+                const hay = `${a.titulo} ${a.ubicacion || ''} ${a.fecha} ${a.turno} ${a.vehiculo} ${names} ${(a.requisitos || []).join(' ')} ${a.notas}`.toLowerCase();
                 if (!hay.includes(q)) return false;
             }
             return true;
@@ -790,7 +791,7 @@
                                     <tr class="hover:bg-gray-50 dark:hover:bg-gray-700/30">
                                         <td class="p-2 border border-gray-200 dark:border-gray-700 font-mono text-xs whitespace-nowrap">${esc(a.fecha)}</td>
                                         <td class="p-2 border border-gray-200 dark:border-gray-700 text-xs"><div class="capitalize">${esc(a.turno)}</div>${(a.horaInicio || a.horaFin) ? `<div class="text-[11px] font-mono text-sky-700 dark:text-sky-300">${esc(a.horaInicio || '—')}–${esc(a.horaFin || '—')}</div>` : ''}</td>
-                                        <td class="p-2 border border-gray-200 dark:border-gray-700 font-medium text-gray-900 dark:text-white">${esc(a.titulo)}</td>
+                                        <td class="p-2 border border-gray-200 dark:border-gray-700 font-medium text-gray-900 dark:text-white"><div>${esc(a.titulo)}</div>${(a.ubicacion || a.mapsUrl) ? `<a href="${esc(a.mapsUrl || ('https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(a.ubicacion)))}" target="_blank" rel="noopener" class="text-[11px] font-normal text-rose-600 dark:text-rose-400 hover:underline"><i class="fa-solid fa-location-dot mr-0.5"></i>${esc(a.ubicacion || 'Ver en Maps')}</a>` : ''}</td>
                                         <td class="p-2 border border-gray-200 dark:border-gray-700 text-xs">${a.vehiculo ? esc(a.vehiculo) : '—'}</td>
                                         <td class="p-2 border border-gray-200 dark:border-gray-700 text-xs">${names.length ? names.map(esc).join(', ') : '<span class="text-gray-400">Sin asignar</span>'}</td>
                                         <td class="p-2 border border-gray-200 dark:border-gray-700 text-right whitespace-nowrap">
@@ -911,7 +912,9 @@
         const data = existing ? {
             ...existing,
             horaInicio: existing.horaInicio || defT.inicio,
-            horaFin: existing.horaFin || defT.fin
+            horaFin: existing.horaFin || defT.fin,
+            ubicacion: existing.ubicacion || '',
+            mapsUrl: existing.mapsUrl || ''
         } : {
             id: '',
             titulo: '',
@@ -919,6 +922,8 @@
             turno: tKey,
             horaInicio: defT.inicio,
             horaFin: defT.fin,
+            ubicacion: '',
+            mapsUrl: '',
             minOp: 1,
             maxOp: 6,
             vehiculo: '',
@@ -940,6 +945,16 @@
                         <div class="md:col-span-2">
                             <label class="block text-xs font-semibold mb-1">Obra / Cliente / Tarea *</label>
                             <input id="planAsigTitulo" type="text" value="${esc(data.titulo)}" placeholder="Ej: Poda Parque Central" class="w-full px-3 py-1.5 rounded-lg border border-gray-300 dark:border-gray-600 dark:bg-gray-900">
+                        </div>
+                        <div class="md:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-xs font-semibold mb-1"><i class="fa-solid fa-location-dot text-rose-500 mr-1"></i>Ubicación / Dirección</label>
+                                <input id="planAsigUbicacion" type="text" value="${esc(data.ubicacion || '')}" placeholder="Ej: Parque Central, Paterna" class="w-full px-3 py-1.5 rounded-lg border border-gray-300 dark:border-gray-600 dark:bg-gray-900">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold mb-1"><i class="fa-solid fa-map-location-dot text-sky-600 mr-1"></i>Enlace Google Maps (opcional)</label>
+                                <input id="planAsigMapsUrl" type="url" value="${esc(data.mapsUrl || '')}" placeholder="https://maps.google.com/..." class="w-full px-3 py-1.5 rounded-lg border border-gray-300 dark:border-gray-600 dark:bg-gray-900">
+                            </div>
                         </div>
                         <div>
                             <label class="block text-xs font-semibold mb-1">Fecha</label>
@@ -1043,6 +1058,8 @@
             turno: document.getElementById('planAsigTurno').value || 'manana',
             horaInicio: document.getElementById('planAsigHoraInicio').value || '',
             horaFin: document.getElementById('planAsigHoraFin').value || '',
+            ubicacion: (document.getElementById('planAsigUbicacion')?.value || '').trim(),
+            mapsUrl: (document.getElementById('planAsigMapsUrl')?.value || '').trim(),
             minOp: Number(document.getElementById('planAsigMin').value) || 0,
             maxOp: Number(document.getElementById('planAsigMax').value) || 0,
             vehiculo: document.getElementById('planAsigVeh').value || '',
