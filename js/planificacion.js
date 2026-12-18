@@ -567,6 +567,7 @@
                                                                 <span class="font-semibold text-xs text-gray-900 dark:text-white leading-tight">${esc(a.titulo)}</span>
                                                                 ${hasAlerts ? '<span title="Alertas saltadas" class="text-[10px] text-amber-600">⚠</span>' : ''}
                                                             </div>
+                                                            ${(a.horaInicio || a.horaFin) ? `<div class="text-[10px] font-semibold text-sky-700 dark:text-sky-300 mt-0.5"><i class="fa-regular fa-clock mr-0.5"></i>${esc(a.horaInicio || '—')}–${esc(a.horaFin || '—')}</div>` : ''}
                                                             ${a.vehiculo ? `<div class="text-[10px] text-indigo-600 dark:text-indigo-400 mt-0.5"><i class="fa-solid fa-truck mr-0.5"></i>${esc(a.vehiculo)}</div>` : ''}
                                                             ${names.length ? `<div class="text-[10px] text-gray-600 dark:text-gray-300 mt-1 leading-snug">${names.map(esc).join(', ')}</div>` : '<div class="text-[10px] italic text-gray-400 mt-1">Sin personal</div>'}
                                                             ${(a.requisitos || []).length ? `<div class="flex flex-wrap gap-0.5 mt-1">${a.requisitos.map(r => `<span class="text-[9px] px-1 py-0.5 rounded bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200">${esc(r)}</span>`).join('')}</div>` : ''}
@@ -788,7 +789,7 @@
                                 return `
                                     <tr class="hover:bg-gray-50 dark:hover:bg-gray-700/30">
                                         <td class="p-2 border border-gray-200 dark:border-gray-700 font-mono text-xs whitespace-nowrap">${esc(a.fecha)}</td>
-                                        <td class="p-2 border border-gray-200 dark:border-gray-700 text-xs capitalize">${esc(a.turno)}</td>
+                                        <td class="p-2 border border-gray-200 dark:border-gray-700 text-xs"><div class="capitalize">${esc(a.turno)}</div>${(a.horaInicio || a.horaFin) ? `<div class="text-[11px] font-mono text-sky-700 dark:text-sky-300">${esc(a.horaInicio || '—')}–${esc(a.horaFin || '—')}</div>` : ''}</td>
                                         <td class="p-2 border border-gray-200 dark:border-gray-700 font-medium text-gray-900 dark:text-white">${esc(a.titulo)}</td>
                                         <td class="p-2 border border-gray-200 dark:border-gray-700 text-xs">${a.vehiculo ? esc(a.vehiculo) : '—'}</td>
                                         <td class="p-2 border border-gray-200 dark:border-gray-700 text-xs">${names.length ? names.map(esc).join(', ') : '<span class="text-gray-400">Sin asignar</span>'}</td>
@@ -900,11 +901,24 @@
 
     function openAsignacionModal(id = null, defaultFecha = null, defaultTurno = 'manana') {
         const existing = id ? state.asignaciones.find(a => a.id === id) : null;
-        const data = existing || {
+        const defaultTimes = {
+            manana: { inicio: '07:30', fin: '15:30' },
+            tarde: { inicio: '15:30', fin: '22:00' },
+            noche: { inicio: '22:00', fin: '06:00' }
+        };
+        const tKey = existing ? (existing.turno || 'manana') : (defaultTurno || 'manana');
+        const defT = defaultTimes[tKey] || defaultTimes.manana;
+        const data = existing ? {
+            ...existing,
+            horaInicio: existing.horaInicio || defT.inicio,
+            horaFin: existing.horaFin || defT.fin
+        } : {
             id: '',
             titulo: '',
             fecha: defaultFecha || state.weekStart,
-            turno: defaultTurno || 'manana',
+            turno: tKey,
+            horaInicio: defT.inicio,
+            horaFin: defT.fin,
             minOp: 1,
             maxOp: 6,
             vehiculo: '',
@@ -933,11 +947,21 @@
                         </div>
                         <div>
                             <label class="block text-xs font-semibold mb-1">Turno</label>
-                            <select id="planAsigTurno" class="w-full px-3 py-1.5 rounded-lg border border-gray-300 dark:border-gray-600 dark:bg-gray-900">
+                            <select id="planAsigTurno" onchange="planSyncTurnoTimes(this.value)" class="w-full px-3 py-1.5 rounded-lg border border-gray-300 dark:border-gray-600 dark:bg-gray-900">
                                 <option value="manana" ${data.turno === 'manana' ? 'selected' : ''}>Mañana (7:30–15:30 · Almuerzo 30m)</option>
                                 <option value="tarde" ${data.turno === 'tarde' ? 'selected' : ''}>Tarde (15:30–22:00)</option>
                                 <option value="noche" ${data.turno === 'noche' ? 'selected' : ''}>Noche (22:00–06:00 · Descanso post-nocturno)</option>
                             </select>
+                        </div>
+                        <div class="md:col-span-2 grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-xs font-semibold mb-1">Hora inicio</label>
+                                <input id="planAsigHoraInicio" type="time" value="${esc(data.horaInicio || '')}" class="w-full px-3 py-1.5 rounded-lg border border-gray-300 dark:border-gray-600 dark:bg-gray-900">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold mb-1">Hora fin</label>
+                                <input id="planAsigHoraFin" type="time" value="${esc(data.horaFin || '')}" class="w-full px-3 py-1.5 rounded-lg border border-gray-300 dark:border-gray-600 dark:bg-gray-900">
+                            </div>
                         </div>
                         <div>
                             <label class="block text-xs font-semibold mb-1">Mín. / Máx. Personas</label>
@@ -1017,6 +1041,8 @@
             titulo,
             fecha: document.getElementById('planAsigFecha').value || state.weekStart,
             turno: document.getElementById('planAsigTurno').value || 'manana',
+            horaInicio: document.getElementById('planAsigHoraInicio').value || '',
+            horaFin: document.getElementById('planAsigHoraFin').value || '',
             minOp: Number(document.getElementById('planAsigMin').value) || 0,
             maxOp: Number(document.getElementById('planAsigMax').value) || 0,
             vehiculo: document.getElementById('planAsigVeh').value || '',
@@ -1244,6 +1270,18 @@
         activeSubView = 'calendario';
         renderModule();
         setTimeout(() => window.print(), 100);
+    };
+    window.planSyncTurnoTimes = function (turno) {
+        const defaults = {
+            manana: { inicio: '07:30', fin: '15:30' },
+            tarde: { inicio: '15:30', fin: '22:00' },
+            noche: { inicio: '22:00', fin: '06:00' }
+        };
+        const d = defaults[turno] || defaults.manana;
+        const iniEl = document.getElementById('planAsigHoraInicio');
+        const finEl = document.getElementById('planAsigHoraFin');
+        if (iniEl) iniEl.value = d.inicio;
+        if (finEl) finEl.value = d.fin;
     };
     window.planCloseModal = closePlanModal;
     window.planOpenAsignacionModal = openAsignacionModal;
