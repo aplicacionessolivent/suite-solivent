@@ -53,7 +53,7 @@
             const code = params.get('code');
             const state = params.get('state');
             const expectedState = sessionStorage.getItem('solivent_gmail_oauth_state') || '';
-            if (!code || !state || (expectedState && state !== expectedState)) return false;
+            if (!code || !state || !expectedState || state !== expectedState) return false;
             try { sessionStorage.removeItem('solivent_gmail_oauth_state'); } catch (e) {}
             try {
                 window.history.replaceState({}, document.title, window.location.pathname + window.location.hash);
@@ -994,6 +994,8 @@
 
         function switchMailFolder(folder) {
             currentMailFolder = folder;
+            if (typeof resetMailPagination === 'function') resetMailPagination();
+            if (typeof clearMailSelection === 'function') clearMailSelection();
             currentMailLabelFilter = '';
             currentMailQuery = '';
             document.getElementById('mailSearchInput').value = '';
@@ -1135,17 +1137,28 @@
 
             try {
                 const meta = MAIL_FOLDERS_META[currentMailFolder] || MAIL_FOLDERS_META.inbox;
-                let queryPath = `/threads?maxResults=25`;
-                if (currentMailQuery) {
-                    queryPath += `&q=${encodeURIComponent(currentMailQuery)}&includeSpamTrash=true`;
-                } else if (currentMailFolder === 'label' && currentMailLabelFilter) {
-                    queryPath += `&labelIds=${encodeURIComponent(currentMailLabelFilter)}`;
-                } else {
-                    if (meta.labelId) queryPath += `&labelIds=${meta.labelId}`;
-                    if (meta.includeSpamTrash) queryPath += `&includeSpamTrash=true`;
+                let queryPath = `/threads?maxResults=${mailPageSize}`;
+                const pageToken = mailPageTokens[mailCurrentPageIndex] || null;
+                if (pageToken) {
+                    queryPath += `&pageToken=${encodeURIComponent(pageToken)}`;
+                }
+                const combinedQuery = buildCombinedMailQuery();
+                if (combinedQuery) {
+                    queryPath += `&q=${encodeURIComponent(combinedQuery)}`;
+                    if (currentMailQuery) queryPath += `&includeSpamTrash=true`;
+                }
+                if (!currentMailQuery) {
+                    if (currentMailFolder === 'label' && currentMailLabelFilter) {
+                        queryPath += `&labelIds=${encodeURIComponent(currentMailLabelFilter)}`;
+                    } else {
+                        if (meta.labelId) queryPath += `&labelIds=${meta.labelId}`;
+                        if (meta.includeSpamTrash) queryPath += `&includeSpamTrash=true`;
+                    }
                 }
 
                 const listRes = await gmailApiFetch(queryPath);
+                mailNextPageToken = listRes.nextPageToken || null;
+                updateMailPaginationUI();
                 const threadStubs = listRes.threads || [];
 
                 const detailed = await Promise.all(threadStubs.map(async (stub) => {
@@ -1212,7 +1225,8 @@
                 return `
                     <div onclick="openMailThread('${escapeJs(t.id)}')" class="p-3.5 cursor-pointer transition hover:bg-blue-50/60 dark:hover:bg-gray-700/50 ${isSelected ? 'bg-blue-50 dark:bg-brand-900/30 border-l-4 border-brand-600' : ''} ${t.unread ? 'bg-white dark:bg-gray-800' : 'bg-gray-50/40 dark:bg-gray-800/60'}">
                         <div class="flex items-center justify-between gap-2 text-xs">
-                            <span class="truncate ${t.unread ? 'font-black text-gray-900 dark:text-white' : 'font-semibold text-gray-700 dark:text-gray-300'}">
+                            <span class="truncate flex items-center ${t.unread ? 'font-black text-gray-900 dark:text-white' : 'font-semibold text-gray-700 dark:text-gray-300'}">
+                                <input type="checkbox" ${selectedMailThreadIds.has(t.id) ? 'checked' : ''} onclick="event.stopPropagation(); toggleSelectMailThread('${escapeJs(t.id)}', this.checked)" class="mr-2 rounded border-gray-300 text-brand-600 focus:ring-brand-500 cursor-pointer flex-shrink-0">
                                 ${t.unread ? '<span class="inline-block w-2 h-2 rounded-full bg-brand-600 mr-1.5"></span>' : ''}${escapeHtml(party)}
                                 ${t.msgCount > 1 ? `<span class="text-[10px] text-gray-400 font-normal ml-1">(${t.msgCount})</span>` : ''}
                             </span>
@@ -1233,6 +1247,7 @@
                     </div>
                 `;
             }).join('');
+            updateMailBulkActionsUI();
         }
 
         function updateViewerFolderActionButtons(isStarred) {
@@ -2100,3 +2115,241 @@
                 }
             }
         }, true);
+
+
+        // =========================================================================
+        // PAGINACIÓN, FILTROS AVANZADOS, VISTAS RÁPIDAS Y ACCIONES MASIVAS
+        // =========================================================================
+        let mailPageSize = 25;
+        let mailPageTokens = [null];
+        let mailCurrentPageIndex = 0;
+        let mailNextPageToken = null;
+
+        let mailQuickView = 'all'; // 'all' | 'unread' | 'attachments'
+        let mailFilterSender = '';
+        let mailFilterDateFrom = '';
+        let mailFilterDateTo = '';
+
+        let selectedMailThreadIds = new Set();
+
+        function resetMailPagination() {
+            mailPageTokens = [null];
+            mailCurrentPageIndex = 0;
+            mailNextPageToken = null;
+            updateMailPaginationUI();
+        }
+
+        function updateMailPaginationUI() {
+            const infoEl = document.getElementById('mailPaginationInfo');
+            const prevBtn = document.getElementById('btnMailPrevPage');
+            const nextBtn = document.getElementById('btnMailNextPage');
+            if (infoEl) infoEl.textContent = `Página ${mailCurrentPageIndex + 1}`;
+            if (prevBtn) prevBtn.disabled = mailCurrentPageIndex <= 0;
+            if (nextBtn) nextBtn.disabled = !mailNextPageToken;
+        }
+
+        function changeMailPageSize(sizeVal) {
+            const parsed = parseInt(sizeVal, 10);
+            if ([10, 25, 50].includes(parsed)) {
+                mailPageSize = parsed;
+                resetMailPagination();
+                loadMailThreads(false);
+            }
+        }
+
+        function goToPrevMailPage() {
+            if (mailCurrentPageIndex > 0) {
+                mailCurrentPageIndex--;
+                clearMailSelection();
+                loadMailThreads(false);
+            }
+        }
+
+        function goToNextMailPage() {
+            if (mailNextPageToken) {
+                mailCurrentPageIndex++;
+                mailPageTokens[mailCurrentPageIndex] = mailNextPageToken;
+                clearMailSelection();
+                loadMailThreads(false);
+            }
+        }
+
+        function _formatDateForGmailQuery(isoDateStr, addDays = 0) {
+            if (!isoDateStr) return '';
+            const parts = isoDateStr.split('-');
+            if (parts.length !== 3) return '';
+            const d = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
+            if (isNaN(d.getTime())) return '';
+            if (addDays) d.setDate(d.getDate() + addDays);
+            const y = d.getFullYear();
+            const m = String(d.getMonth() + 1).padStart(2, '0');
+            const day = String(d.getDate()).padStart(2, '0');
+            return `${y}/${m}/${day}`;
+        }
+
+        function buildCombinedMailQuery() {
+            const parts = [];
+            if (currentMailQuery) parts.push(currentMailQuery);
+            if (mailQuickView === 'unread') parts.push('is:unread');
+            if (mailQuickView === 'attachments') parts.push('has:attachment');
+            if (mailFilterSender) parts.push(`from:${mailFilterSender}`);
+            if (mailFilterDateFrom) {
+                const afterStr = _formatDateForGmailQuery(mailFilterDateFrom, 0);
+                if (afterStr) parts.push(`after:${afterStr}`);
+            }
+            if (mailFilterDateTo) {
+                const beforeStr = _formatDateForGmailQuery(mailFilterDateTo, 1);
+                if (beforeStr) parts.push(`before:${beforeStr}`);
+            }
+            return parts.join(' ').trim();
+        }
+
+        function setMailQuickView(view) {
+            mailQuickView = view || 'all';
+            const btns = {
+                all: document.getElementById('btnMailQuickAll'),
+                unread: document.getElementById('btnMailQuickUnread'),
+                attachments: document.getElementById('btnMailQuickAtt')
+            };
+            Object.keys(btns).forEach(k => {
+                const b = btns[k];
+                if (!b) return;
+                if (k === mailQuickView) {
+                    b.className = 'px-2.5 py-1 rounded-lg font-bold transition bg-brand-600 text-white';
+                } else {
+                    b.className = 'px-2.5 py-1 rounded-lg font-bold transition bg-gray-100 hover:bg-blue-50 text-gray-700 dark:bg-gray-700 dark:text-gray-200';
+                }
+            });
+            resetMailPagination();
+            clearMailSelection();
+            loadMailThreads(false);
+        }
+
+        function setMailDateShortcut(preset) {
+            const now = new Date();
+            const toIso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+            let fromDate = null;
+            if (preset === 'today') {
+                fromDate = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+            } else if (preset === '7d') {
+                fromDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6);
+            } else if (preset === '30d') {
+                fromDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 29);
+            } else if (preset === 'year') {
+                fromDate = new Date(now.getFullYear(), 0, 1);
+            }
+            const fromEl = document.getElementById('mailFilterDateFrom');
+            const toEl = document.getElementById('mailFilterDateTo');
+            if (fromEl && fromDate) fromEl.value = toIso(fromDate);
+            if (toEl) toEl.value = toIso(now);
+            applyMailAdvancedFilters();
+        }
+
+        function applyMailAdvancedFilters() {
+            mailFilterSender = (document.getElementById('mailFilterSender')?.value || '').trim();
+            mailFilterDateFrom = (document.getElementById('mailFilterDateFrom')?.value || '').trim();
+            mailFilterDateTo = (document.getElementById('mailFilterDateTo')?.value || '').trim();
+            resetMailPagination();
+            clearMailSelection();
+            loadMailThreads(false);
+        }
+
+        function clearMailAdvancedFilters() {
+            mailFilterSender = '';
+            mailFilterDateFrom = '';
+            mailFilterDateTo = '';
+            const senderEl = document.getElementById('mailFilterSender');
+            const fromEl = document.getElementById('mailFilterDateFrom');
+            const toEl = document.getElementById('mailFilterDateTo');
+            if (senderEl) senderEl.value = '';
+            if (fromEl) fromEl.value = '';
+            if (toEl) toEl.value = '';
+            setMailQuickView('all');
+        }
+
+        function updateMailBulkActionsUI() {
+            const bar = document.getElementById('mailBulkActionsBar');
+            const label = document.getElementById('mailSelectedCountLabel');
+            const selectAll = document.getElementById('mailSelectAllCheckbox');
+            const count = selectedMailThreadIds.size;
+            if (bar) {
+                if (count > 0) bar.classList.remove('hidden');
+                else bar.classList.add('hidden');
+            }
+            if (label) label.textContent = `${count} seleccionado${count === 1 ? '' : 's'}`;
+            if (selectAll) {
+                selectAll.checked = currentMailThreads.length > 0 && currentMailThreads.every(t => selectedMailThreadIds.has(t.id));
+            }
+        }
+
+        function toggleSelectMailThread(threadId, checked) {
+            if (checked) selectedMailThreadIds.add(threadId);
+            else selectedMailThreadIds.delete(threadId);
+            updateMailBulkActionsUI();
+        }
+
+        function toggleSelectAllMailThreads(checked) {
+            if (checked) {
+                currentMailThreads.forEach(t => selectedMailThreadIds.add(t.id));
+            } else {
+                selectedMailThreadIds.clear();
+            }
+            renderMailThreadsList();
+        }
+
+        function clearMailSelection() {
+            selectedMailThreadIds.clear();
+            updateMailBulkActionsUI();
+            const listEl = document.getElementById('mailThreadsList');
+            if (listEl) {
+                listEl.querySelectorAll('input[type="checkbox"]').forEach(cb => { cb.checked = false; });
+            }
+        }
+
+        async function executeBulkMailAction(action) {
+            const ids = Array.from(selectedMailThreadIds);
+            if (ids.length === 0) return;
+            try {
+                const tasks = ids.map(id => {
+                    if (action === 'read') {
+                        return gmailApiFetch(`/threads/${id}/modify`, {
+                            method: 'POST',
+                            body: JSON.stringify({ removeLabelIds: ['UNREAD'] })
+                        });
+                    } else if (action === 'unread') {
+                        return gmailApiFetch(`/threads/${id}/modify`, {
+                            method: 'POST',
+                            body: JSON.stringify({ addLabelIds: ['UNREAD'] })
+                        });
+                    } else if (action === 'star') {
+                        return gmailApiFetch(`/threads/${id}/modify`, {
+                            method: 'POST',
+                            body: JSON.stringify({ addLabelIds: ['STARRED'] })
+                        });
+                    } else if (action === 'archive') {
+                        return gmailApiFetch(`/threads/${id}/modify`, {
+                            method: 'POST',
+                            body: JSON.stringify({ removeLabelIds: ['INBOX'] })
+                        });
+                    } else if (action === 'trash') {
+                        return gmailApiFetch(`/threads/${id}/trash`, { method: 'POST' });
+                    }
+                    return Promise.resolve();
+                });
+                await Promise.allSettled(tasks);
+                clearMailSelection();
+                if (typeof showToast === 'function') {
+                    const labels = {
+                        read: 'marcados como leídos',
+                        unread: 'marcados como no leídos',
+                        star: 'destacados',
+                        archive: 'archivados',
+                        trash: 'movidos a la papelera'
+                    };
+                    showToast(`${ids.length} correo(s) ${labels[action] || 'actualizados'}`);
+                }
+                await loadMailThreads(false);
+            } catch (err) {
+                if (typeof showToast === 'function') showToast('Error en acción masiva: ' + err.message, 'error');
+            }
+        }

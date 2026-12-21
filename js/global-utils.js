@@ -1289,7 +1289,7 @@ ${snippet}`;
                 return `
                     <div class="rounded-lg border border-gray-200 dark:border-gray-600 bg-white overflow-hidden">
                         <iframe
-                            sandbox="allow-popups allow-popups-to-escape-sandbox allow-scripts allow-same-origin"
+                            sandbox="allow-popups allow-popups-to-escape-sandbox"
                             referrerpolicy="no-referrer"
                             srcdoc="${srcdocEscaped}"
                             onload="autoResizeMailIframe(this)"

@@ -1946,6 +1946,42 @@
                 </button>
             </div>
 
+            <!-- Barra de Filtros Avanzados y Vistas Rápidas -->
+            <div class="bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700 shadow-sm p-3 flex flex-col gap-2.5">
+                <div class="flex flex-wrap items-center gap-2 text-xs">
+                    <span class="font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider text-[10px] mr-1">Vistas rápidas:</span>
+                    <button type="button" id="btnMailQuickAll" onclick="setMailQuickView('all')" class="px-2.5 py-1 rounded-lg font-bold transition bg-brand-600 text-white">Todos</button>
+                    <button type="button" id="btnMailQuickUnread" onclick="setMailQuickView('unread')" class="px-2.5 py-1 rounded-lg font-bold transition bg-gray-100 hover:bg-blue-50 text-gray-700 dark:bg-gray-700 dark:text-gray-200"><i class="fa-solid fa-envelope mr-1"></i>No leídos</button>
+                    <button type="button" id="btnMailQuickAtt" onclick="setMailQuickView('attachments')" class="px-2.5 py-1 rounded-lg font-bold transition bg-gray-100 hover:bg-blue-50 text-gray-700 dark:bg-gray-700 dark:text-gray-200"><i class="fa-solid fa-paperclip mr-1"></i>Con adjuntos</button>
+                    <span class="mx-1 text-gray-300 dark:text-gray-600 hidden sm:inline">|</span>
+                    <div class="flex items-center gap-1.5 flex-1 min-w-[200px] max-w-xs">
+                        <label for="mailFilterSender" class="font-bold text-gray-500 dark:text-gray-400 text-[11px] whitespace-nowrap">De:</label>
+                        <input type="text" id="mailFilterSender" list="contactsEmailDatalist" placeholder="remitente o @dominio..." onkeydown="if(event.key==='Enter'){event.preventDefault();applyMailAdvancedFilters();}" class="w-full px-2.5 py-1 rounded-lg border border-gray-200 dark:border-gray-600 bg-gray-50 dark:bg-gray-700 text-gray-800 dark:text-gray-100 text-xs focus:ring-2 focus:ring-brand-500 outline-none">
+                    </div>
+                </div>
+                <div class="flex flex-wrap items-center gap-2 text-xs">
+                    <span class="font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider text-[10px] mr-1">Periodo:</span>
+                    <div class="flex items-center gap-1">
+                        <label for="mailFilterDateFrom" class="text-[11px] text-gray-500 dark:text-gray-400">Desde</label>
+                        <input type="date" id="mailFilterDateFrom" onchange="applyMailAdvancedFilters()" class="px-2 py-1 rounded-lg border border-gray-200 dark:border-gray-600 bg-gray-50 dark:bg-gray-700 text-gray-800 dark:text-gray-100 text-xs outline-none">
+                    </div>
+                    <div class="flex items-center gap-1">
+                        <label for="mailFilterDateTo" class="text-[11px] text-gray-500 dark:text-gray-400">Hasta</label>
+                        <input type="date" id="mailFilterDateTo" onchange="applyMailAdvancedFilters()" class="px-2 py-1 rounded-lg border border-gray-200 dark:border-gray-600 bg-gray-50 dark:bg-gray-700 text-gray-800 dark:text-gray-100 text-xs outline-none">
+                    </div>
+                    <div class="flex flex-wrap items-center gap-1">
+                        <button type="button" onclick="setMailDateShortcut('today')" class="px-2 py-1 rounded-md bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600 text-[11px] font-semibold text-gray-700 dark:text-gray-200 transition">Hoy</button>
+                        <button type="button" onclick="setMailDateShortcut('7d')" class="px-2 py-1 rounded-md bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600 text-[11px] font-semibold text-gray-700 dark:text-gray-200 transition">7 días</button>
+                        <button type="button" onclick="setMailDateShortcut('30d')" class="px-2 py-1 rounded-md bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600 text-[11px] font-semibold text-gray-700 dark:text-gray-200 transition">30 días</button>
+                        <button type="button" onclick="setMailDateShortcut('year')" class="px-2 py-1 rounded-md bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600 text-[11px] font-semibold text-gray-700 dark:text-gray-200 transition">Este año</button>
+                    </div>
+                    <div class="flex items-center gap-1.5 ml-auto">
+                        <button type="button" onclick="applyMailAdvancedFilters()" class="px-3 py-1 rounded-lg bg-brand-600 hover:bg-brand-700 text-white font-bold text-xs transition"><i class="fa-solid fa-filter mr-1"></i>Filtrar</button>
+                        <button type="button" onclick="clearMailAdvancedFilters()" class="px-2.5 py-1 rounded-lg bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-200 font-bold text-xs transition"><i class="fa-solid fa-xmark mr-1"></i>Limpiar</button>
+                    </div>
+                </div>
+            </div>
+
             <!-- Vista Dividida: Listado de Hilos (Izquierda) + Lector de Conversación (Derecha) -->
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 min-h-[540px]">
                 <!-- Columna Lista de Correos -->
@@ -1954,8 +1990,37 @@
                         <span id="mailListHeaderTitle" class="font-bold text-gray-700 dark:text-gray-200">Bandeja de Entrada (Recibidos)</span>
                         <span id="mailConnectedAccountBadge" class="text-[11px] text-gray-400 font-mono">asesor@solivent.eu</span>
                     </div>
+                    <div id="mailBulkActionsBar" class="hidden px-3 py-2 bg-brand-50 dark:bg-brand-900/30 border-b border-brand-200 dark:border-brand-700 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                        <div class="flex items-center gap-2 font-bold text-brand-800 dark:text-brand-200">
+                            <input type="checkbox" id="mailSelectAllCheckbox" onchange="toggleSelectAllMailThreads(this.checked)" class="rounded border-gray-300 text-brand-600 focus:ring-brand-500 cursor-pointer">
+                            <span id="mailSelectedCountLabel">0 seleccionados</span>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-1">
+                            <button type="button" onclick="executeBulkMailAction('read')" class="px-2 py-1 rounded bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-600 hover:bg-gray-100 text-gray-700 dark:text-gray-200 font-semibold transition" title="Marcar como leídos"><i class="fa-solid fa-envelope-open"></i></button>
+                            <button type="button" onclick="executeBulkMailAction('unread')" class="px-2 py-1 rounded bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-600 hover:bg-gray-100 text-gray-700 dark:text-gray-200 font-semibold transition" title="Marcar como no leídos"><i class="fa-solid fa-envelope"></i></button>
+                            <button type="button" onclick="executeBulkMailAction('star')" class="px-2 py-1 rounded bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-600 hover:bg-amber-50 text-amber-600 font-semibold transition" title="Destacar"><i class="fa-solid fa-star"></i></button>
+                            <button type="button" onclick="executeBulkMailAction('archive')" class="px-2 py-1 rounded bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-600 hover:bg-blue-50 text-blue-600 font-semibold transition" title="Archivar"><i class="fa-solid fa-box-archive"></i></button>
+                            <button type="button" onclick="executeBulkMailAction('trash')" class="px-2 py-1 rounded bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-600 hover:bg-red-50 text-red-600 font-semibold transition" title="Mover a papelera"><i class="fa-solid fa-trash"></i></button>
+                            <button type="button" onclick="clearMailSelection()" class="px-2 py-1 rounded bg-transparent hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-600 dark:text-gray-300 font-semibold transition" title="Limpiar selección"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+                    </div>
                     <div id="mailThreadsList" class="divide-y divide-gray-100 dark:divide-gray-700 overflow-y-auto max-h-[600px] flex-1">
                         <div class="p-8 text-center text-xs text-gray-400">Cargando mensajes...</div>
+                    </div>
+                    <div id="mailPaginationBar" class="px-3 py-2 bg-gray-50 dark:bg-gray-700/40 border-t border-gray-200 dark:border-gray-700 flex items-center justify-between gap-2 text-[11px] text-gray-600 dark:text-gray-300">
+                        <div class="flex items-center gap-1.5">
+                            <label for="mailPageSizeSelect" class="text-[10px] uppercase font-bold text-gray-400">Mostrar:</label>
+                            <select id="mailPageSizeSelect" onchange="changeMailPageSize(this.value)" class="px-1.5 py-0.5 rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-[11px] font-bold outline-none">
+                                <option value="10">10</option>
+                                <option value="25" selected>25</option>
+                                <option value="50">50</option>
+                            </select>
+                        </div>
+                        <span id="mailPaginationInfo" class="font-semibold">Página 1</span>
+                        <div class="flex items-center gap-1">
+                            <button type="button" id="btnMailPrevPage" onclick="goToPrevMailPage()" disabled class="px-2 py-1 rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-40 disabled:cursor-not-allowed font-bold transition"><i class="fa-solid fa-chevron-left mr-0.5"></i>Anterior</button>
+                            <button type="button" id="btnMailNextPage" onclick="goToNextMailPage()" disabled class="px-2 py-1 rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-40 disabled:cursor-not-allowed font-bold transition">Siguiente<i class="fa-solid fa-chevron-right ml-0.5"></i></button>
+                        </div>
                     </div>
                 </div>
 

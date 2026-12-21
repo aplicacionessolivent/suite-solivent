@@ -347,10 +347,18 @@
     };
 
     function getResponsablesList() {
-        return (state.personal || [])
+        const list = (state.personal || [])
             .filter(p => p.rol === 'Responsable')
             .map(p => p.nombre)
             .filter(Boolean);
+        // Also include any custom author saved in syncMeta or used in existing tasks
+        if (syncMeta && syncMeta.author && !list.includes(syncMeta.author)) {
+            list.push(syncMeta.author);
+        }
+        (state.asignaciones || []).forEach(a => {
+            if (a.responsable && !list.includes(a.responsable)) list.push(a.responsable);
+        });
+        return list;
     }
 
     function matchesResponsableFilter(asig, filterVal) {
@@ -1813,224 +1821,6 @@
     let optRangeMode = 'semana'; // 'dia' | 'semana' | 'mes' | 'rango'
     let optRangeFrom = '';
     let optRangeTo = '';
-    let lastGeneratedRecurrentesIds = [];
-    let lastOptBackup = null;
-    let pendingOptProposals = []; // [{ id, asigId, criterio, prioridad, titulo, fecha, detalle, patch, checked, flexible }]
-
-    function getAsigLocationData(asig) {
-        const text = (asig.ubicacion || '').trim();
-        const url = (asig.mapsUrl || '').trim();
-        const hasLocation = Boolean(text || url);
-        let query = text;
-        if (!query && url) {
-            // Intentar extraer texto de búsqueda o coordenadas de la URL de Google Maps
-            try {
-                const mQuery = url.match(/[?&](?:q|query)=([^&]+)/i);
-                const mPlace = url.match(/\/place\/([^/@?]+)/i);
-                const mCoords = url.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/);
-                if (mQuery) query = decodeURIComponent(mQuery[1].replace(/\+/g, ' '));
-                else if (mPlace) query = decodeURIComponent(mPlace[1].replace(/\+/g, ' '));
-                else if (mCoords) query = `${mCoords[1]},${mCoords[2]}`;
-                else query = url;
-            } catch (e) {
-                query = url;
-            }
-        }
-        // Detectar si una dirección escrita podría estar incompleta (sin ciudad/zona o código postal)
-        const lower = text.toLowerCase();
-        const knownAreas = ['valencia', 'paterna', 'la canyada', 'la cañada', 'mislata', 'burjassot', 'torrent', 'manises', 'quart', 'aldaia', 'alaquàs', 'alaquas', 'xirivella', 'picanya', 'paiporta', 'catarroja', 'alfafar', 'massamagrell', 'puçol', 'sagunto', 'gandia', 'alzira', 'xàtiva', 'betera', 'bétera', "l'eliana", 'eliana', 'pobla de vallbona', 'godella', 'rocafort', 'moncada', 'alboraya', 'alboraia', 'cullera', 'requena', 'utiel', 'ontinyent', 'castellón', 'castellon', 'alicante'];
-        const hasPostalCode = /\b\d{5}\b/.test(text);
-        const hasCommaCity = text.includes(',') && text.split(',')[1].trim().length >= 3;
-        const hasKnownArea = knownAreas.some(a => lower.includes(a));
-        const isAmbiguous = Boolean(text && !url && !hasPostalCode && !hasKnownArea && !hasCommaCity);
-        const resolvedText = isAmbiguous ? `${text}, Valencia` : query;
-        return {
-            hasLocation,
-            text,
-            url,
-            query: query || text,
-            resolvedText,
-            isAmbiguous,
-            display: text || (url ? 'Ubicación por enlace Maps' : '')
-        };
-    }
-
-    function extractZoneKey(locData) {
-        if (!locData || !locData.hasLocation) return '';
-        const s = (locData.resolvedText || locData.query || '').toLowerCase();
-        const zones = ['paterna', 'la canyada', 'la cañada', 'burjassot', 'godella', 'rocafort', 'mislata', 'manises', 'quart', 'torrent', 'aldaia', 'alaquàs', 'alaquas', 'xirivella', 'picanya', 'paiporta', 'catarroja', 'alfafar', 'betera', 'bétera', 'eliana', 'moncada', 'alboraya', 'alboraia', 'sagunto', 'gandia', 'valencia'];
-        for (const z of zones) {
-            if (s.includes(z)) return z;
-        }
-        return 'valencia';
-    }
-
-    function buildOptProposals(fromIso, toIso) {
-        const proposals = [];
-        const weekAsigs = state.asignaciones.filter(a => a.fecha >= fromIso && a.fecha <= toIso);
-        const days = getVisibleDays();
-        const turnos = getVisibleTurnos();
-
-        // --- CRITERIO 1: Resolver vehículos duplicados y sin vehículo ---
-        days.forEach(d => {
-            turnos.forEach(t => {
-                const slotAsigs = weekAsigs.filter(a => a.fecha === d.iso && a.turno === t.key);
-                if (!slotAsigs.length) return;
-                const usedCounts = {};
-                slotAsigs.forEach(a => {
-                    if (a.vehiculo) usedCounts[a.vehiculo] = (usedCounts[a.vehiculo] || 0) + 1;
-                });
-                const libres = state.vehiculos.filter(v => !usedCounts[v]);
-
-                // 1a. Vehículos duplicados
-                const seenVeh = new Set();
-                slotAsigs.forEach(a => {
-                    if (!a.vehiculo) return;
-                    if (seenVeh.has(a.vehiculo)) {
-                        if (libres.length > 0) {
-                            const nuevoVeh = libres.shift();
-                            proposals.push({
-                                id: 'prop_vdup_' + a.id,
-                                asigId: a.id,
-                                criterio: '1. Vehículos (duplicado)',
-                                prioridad: 1,
-                                titulo: a.titulo,
-                                fecha: a.fecha,
-                                detalle: `Antes: "${a.vehiculo}" (duplicado en ${t.key}) → Después: "${nuevoVeh}"`,
-                                patch: { vehiculo: nuevoVeh },
-                                checked: true,
-                                flexible: false
-                            });
-                        }
-                    } else {
-                        seenVeh.add(a.vehiculo);
-                    }
-                });
-
-                // 1b. Tareas sin vehículo
-                slotAsigs.forEach(a => {
-                    if (!a.vehiculo && libres.length > 0) {
-                        const nuevoVeh = libres.shift();
-                        proposals.push({
-                            id: 'prop_vsin_' + a.id,
-                            asigId: a.id,
-                            criterio: '1. Vehículos (sin asignar)',
-                            prioridad: 1,
-                            titulo: a.titulo,
-                            fecha: a.fecha,
-                            detalle: `Antes: Sin vehículo → Después: "${nuevoVeh}"`,
-                            patch: { vehiculo: nuevoVeh },
-                            checked: true,
-                            flexible: false
-                        });
-                    }
-                });
-            });
-        });
-
-        // --- CRITERIO 2: Equilibrar carga de equipo (detectar sobrecargados >= 6 y proponer relevo libre) ---
-        const counts = {};
-        state.personal.forEach(p => { counts[p.id] = 0; });
-        weekAsigs.forEach(a => {
-            (a.operariosIds || []).forEach(id => {
-                if (counts[id] !== undefined) counts[id] += 1;
-            });
-        });
-        const operarios = state.personal.filter(p => p.rol !== 'Responsable');
-        operarios.forEach(heavy => {
-            if ((counts[heavy.id] || 0) < 6) return;
-            const light = operarios
-                .filter(p => p.id !== heavy.id && (counts[p.id] || 0) <= Math.max(0, (counts[heavy.id] || 0) - 2))
-                .sort((a, b) => (counts[a.id] || 0) - (counts[b.id] || 0))[0];
-            if (!light) return;
-            const candidate = weekAsigs.find(a =>
-                (a.operariosIds || []).includes(heavy.id) &&
-                !(a.operariosIds || []).includes(light.id)
-            );
-            if (!candidate) return;
-            const newIds = (candidate.operariosIds || []).map(id => id === heavy.id ? light.id : id);
-            proposals.push({
-                id: 'prop_eq_' + candidate.id,
-                asigId: candidate.id,
-                criterio: '2. Equilibrar equipo',
-                prioridad: 2,
-                titulo: candidate.titulo,
-                fecha: candidate.fecha,
-                detalle: `Relevar a ${heavy.nombre} (${counts[heavy.id]} tareas) por ${light.nombre} (${counts[light.id]} tareas)`,
-                patch: { operariosIds: newIds },
-                checked: true,
-                flexible: false
-            });
-            counts[heavy.id] -= 1;
-            counts[light.id] += 1;
-        });
-
-        // --- CRITERIO 3: Distancia entre lugares de trabajo (agrupar paradas de la misma zona + avisar direcciones ambiguas) ---
-        weekAsigs.forEach(a => {
-            const loc = getAsigLocationData(a);
-            if (loc.isAmbiguous) {
-                proposals.push({
-                    id: 'prop_addr_' + a.id,
-                    asigId: a.id,
-                    criterio: '3. Ubicación ambigua (Valencia)',
-                    prioridad: 3,
-                    titulo: a.titulo,
-                    fecha: a.fecha,
-                    detalle: `Dirección incompleta: "${loc.text}" → Sugerencia por defecto: "${loc.text}, Valencia"`,
-                    patch: { ubicacion: `${loc.text}, Valencia` },
-                    checked: true,
-                    flexible: true
-                });
-            }
-        });
-
-        // Sugerir reagrupar por zona cuando un mismo día hay >=2 tareas de zonas distintas con vehículo
-        days.forEach(d => {
-            const dayAsigs = weekAsigs.filter(a => a.fecha === d.iso && getAsigLocationData(a).hasLocation);
-            if (dayAsigs.length >= 2) {
-                const zones = [...new Set(dayAsigs.map(a => extractZoneKey(getAsigLocationData(a))))];
-                if (zones.length > 1) {
-                    const sorted = [...dayAsigs].sort((x, y) =>
-                        extractZoneKey(getAsigLocationData(x)).localeCompare(extractZoneKey(getAsigLocationData(y))) ||
-                        (x.horaInicio || '99:99').localeCompare(y.horaInicio || '99:99')
-                    );
-                    proposals.push({
-                        id: 'prop_dist_' + d.iso,
-                        asigId: sorted[0].id,
-                        criterio: '3. Distancia entre trabajos',
-                        prioridad: 3,
-                        titulo: `Orden sugerido ${formatShortES(d.iso)}`,
-                        fecha: d.iso,
-                        detalle: `Agrupar por zona (${zones.join(', ')}): ${sorted.map(s => `${s.titulo} [${extractZoneKey(getAsigLocationData(s))}]`).join(' → ')}`,
-                        patch: null,
-                        checked: false,
-                        flexible: true
-                    });
-                }
-            }
-        });
-
-        // --- CRITERIO 4: Tareas sensibles a la lluvia (FLEXIBLE: desmarcado por defecto) ---
-        weekAsigs.forEach(a => {
-            if ((a.requisitos || []).includes('Sensible a la lluvia')) {
-                const nextLab = nextWorkingDay(addDays(a.fecha, 1), 1);
-                proposals.push({
-                    id: 'prop_rain_' + a.id,
-                    asigId: a.id,
-                    criterio: '4. Lluvia (Flexible)',
-                    prioridad: 4,
-                    titulo: a.titulo,
-                    fecha: a.fecha,
-                    detalle: `Opcional: mover de ${formatShortES(a.fecha)} → ${formatShortES(nextLab)} si la lluvia impide trabajar`,
-                    patch: { fecha: nextLab },
-                    checked: false,
-                    flexible: true
-                });
-            }
-        });
-
-        return proposals.sort((a, b) => a.prioridad - b.prioridad || a.fecha.localeCompare(b.fecha));
-    }
 
     function getOptRange() {
         const todayIso = formatISO(new Date());
@@ -2069,8 +1859,7 @@
             { key: 'vehiculos', label: 'Vehículos', icon: 'fa-truck' },
             { key: 'equipo', label: 'Equipo', icon: 'fa-users' },
             { key: 'seguridad', label: 'Seguridad y req.', icon: 'fa-shield-halved' },
-            { key: 'lluvia', label: 'Lluvia / Plan B', icon: 'fa-cloud-rain' },
-            { key: 'propuesta', label: 'Proponer reordenación', icon: 'fa-wand-magic-sparkles' }
+            { key: 'lluvia', label: 'Lluvia / Plan B', icon: 'fa-cloud-rain' }
         ];
 
         const baseOrigenVal = (state.baseOrigen || DEFAULT_BASE_ORIGEN).trim();
@@ -2416,65 +2205,6 @@
             `;
         }
 
-        // --- PESTAÑA 6: PROPUESTA DE REORDENACIÓN (2 PASOS) ---
-        if (activeOptTab === 'propuesta') {
-            if (!pendingOptProposals || pendingOptProposals.length === 0) {
-                pendingOptProposals = buildOptProposals(optRange.from, optRange.to);
-            }
-            const checkedCount = pendingOptProposals.filter(p => p.checked && p.patch).length;
-            bodyHtml = `
-                <div class="space-y-3">
-                    <div class="p-3 rounded-xl bg-teal-50 dark:bg-teal-950/30 border border-teal-200 dark:border-teal-800 text-xs text-teal-900 dark:text-teal-100 flex flex-wrap items-center justify-between gap-2">
-                        <div>
-                            <strong>Paso 1: Revisa la propuesta antes de aplicar cambios.</strong>
-                            <div class="text-[11px] opacity-90">Prioridades: 1º Vehículos · 2º Equipo · 3º Distancia/Ubicación (Valencia por defecto) · 4º Lluvia (flexible, opcional).</div>
-                        </div>
-                        <div class="flex items-center gap-1.5">
-                            <button type="button" onclick="planRefreshOptProposals()" class="px-2.5 py-1 rounded bg-white dark:bg-gray-800 border border-teal-300 dark:border-teal-700 font-semibold text-teal-800 dark:text-teal-200">
-                                <i class="fa-solid fa-rotate mr-1"></i>Recalcular
-                            </button>
-                            <button type="button" onclick="planApplyOptProposals()" ${checkedCount === 0 ? 'disabled' : ''} class="px-3 py-1 rounded bg-teal-600 hover:bg-teal-700 disabled:opacity-40 text-white font-bold">
-                                <i class="fa-solid fa-check mr-1"></i>Aplicar seleccionados (${checkedCount})
-                            </button>
-                        </div>
-                    </div>
-
-                    ${pendingOptProposals.length ? `
-                        <div class="space-y-2">
-                            ${pendingOptProposals.map((p, idx) => `
-                                <div class="p-3 rounded-xl border ${p.flexible ? 'border-amber-200 dark:border-amber-800 bg-amber-50/40 dark:bg-amber-950/20' : 'border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900/40'} flex items-start gap-2.5 text-xs">
-                                    ${p.patch ? `
-                                        <input type="checkbox" ${p.checked ? 'checked' : ''} onchange="planToggleOptProposal(${idx}, this.checked)" class="mt-0.5 rounded border-gray-300 text-teal-600">
-                                    ` : `<span class="mt-0.5 text-sky-600"><i class="fa-solid fa-circle-info"></i></span>`}
-                                    <div class="flex-1 space-y-0.5">
-                                        <div class="flex flex-wrap items-center gap-1.5">
-                                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-800 dark:bg-indigo-900/50 dark:text-indigo-200">${esc(p.criterio)}</span>
-                                            <span class="font-bold text-gray-900 dark:text-white">${esc(p.titulo)}</span>
-                                            <span class="font-mono text-[11px] text-gray-500">${esc(formatShortES(p.fecha))}</span>
-                                        </div>
-                                        <div class="text-gray-700 dark:text-gray-300">${esc(p.detalle)}</div>
-                                        ${p.criterio.includes('Ubicación ambigua') ? `
-                                            <div class="pt-1 flex flex-wrap items-center gap-1.5">
-                                                <input type="text" value="${esc(p.patch.ubicacion)}" onchange="planEditOptProposalAddr(${idx}, this.value)"
-                                                    class="flex-1 min-w-[200px] px-2 py-1 text-[11px] rounded border border-gray-300 dark:border-gray-600 dark:bg-gray-800"
-                                                    placeholder="Concreta ciudad/dirección correcta...">
-                                                <span class="text-[10px] text-gray-500">Puedes concretar la población correcta antes de aplicar</span>
-                                            </div>
-                                        ` : ''}
-                                    </div>
-                                </div>
-                            `).join('')}
-                        </div>
-                    ` : `
-                        <div class="p-8 text-center text-sm text-emerald-700 dark:text-emerald-300 bg-emerald-50/50 dark:bg-emerald-950/20 rounded-xl border border-emerald-200 dark:border-emerald-800">
-                            <i class="fa-solid fa-check-double text-3xl mb-2"></i>
-                            <p class="font-bold">No se detectan cambios necesarios en este periodo.</p>
-                        </div>
-                    `}
-                </div>
-            `;
-        }
-
         root.innerHTML = `
             <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onclick="if(event.target===this) planCloseModal()">
                 <div class="bg-white dark:bg-gray-800 rounded-xl shadow-xl w-full max-w-4xl max-h-[90vh] overflow-y-auto p-5 space-y-4">
@@ -2504,26 +2234,10 @@
                             ` : ''}
                             <span class="text-gray-500 ml-1">(${esc(formatShortES(optRange.from))} – ${esc(formatShortES(optRange.to))})</span>
                         </div>
-                        <div class="flex flex-wrap items-center gap-1.5">
-                            ${lastGeneratedRecurrentesIds.length ? `
-                                <button type="button" onclick="planDeshacerUltimaGeneracion()"
-                                    class="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-white font-semibold transition"
-                                    title="Eliminar las ${lastGeneratedRecurrentesIds.length} tareas creadas en la última generación de recurrentes">
-                                    <i class="fa-solid fa-rotate-left mr-1"></i>Deshacer generación (${lastGeneratedRecurrentesIds.length})
-                                </button>
-                            ` : ''}
-                            ${lastOptBackup ? `
-                                <button type="button" onclick="planDeshacerOptimizacion()"
-                                    class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-semibold transition"
-                                    title="Restaurar las asignaciones al estado anterior a la última optimización aplicada">
-                                    <i class="fa-solid fa-clock-rotate-left mr-1"></i>Deshacer optimización
-                                </button>
-                            ` : ''}
-                            <button type="button" onclick="planGenerarRecurrentesEnPeriodo('${esc(optRange.from)}', '${esc(optRange.to)}')"
-                                class="px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-semibold transition">
-                                <i class="fa-solid fa-repeat mr-1"></i>Generar recurrentes
-                            </button>
-                        </div>
+                        <button type="button" onclick="planGenerarRecurrentesEnPeriodo('${esc(optRange.from)}', '${esc(optRange.to)}')"
+                            class="px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-semibold transition">
+                            <i class="fa-solid fa-repeat mr-1"></i>Generar recurrentes
+                        </button>
                     </div>
 
                     <div class="flex flex-wrap gap-1.5 border-b border-gray-100 dark:border-gray-700 pb-3">
@@ -2872,7 +2586,7 @@
     };
     window.planGenerarRecurrentesEnPeriodo = function (fromIso, toIso) {
         const baseRecs = state.asignaciones.filter(a => a.recurrencia && a.recurrencia !== 'ninguna');
-        const createdIds = [];
+        let added = 0;
         baseRecs.forEach(base => {
             const occs = expandRecurringOccurrences(base, fromIso, toIso);
             occs.forEach(occ => {
@@ -2880,77 +2594,20 @@
                     a.origenRecurrenteId === base.id && a.fecha === occ.fecha
                 );
                 if (!exists) {
-                    const newId = 'asig_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
                     state.asignaciones.push({
                         ...JSON.parse(JSON.stringify(base)),
-                        id: newId,
+                        id: 'asig_' + Date.now() + '_' + Math.floor(Math.random() * 10000),
                         fecha: occ.fecha,
                         recurrencia: 'ninguna',
                         origenRecurrenteId: base.id,
                         notas: (base.notas ? base.notas + ' · ' : '') + (occ.movedFrom ? `[Ajustada desde ${formatShortES(occ.movedFrom)}: ${occ.reason}]` : '[Generada por recurrencia]')
                     });
-                    createdIds.push(newId);
+                    added++;
                 }
             });
         });
-        if (createdIds.length > 0) {
-            lastGeneratedRecurrentesIds = createdIds;
-        }
         saveState();
-        alert(createdIds.length > 0 ? `Se han generado ${createdIds.length} tarea(s) recurrente(s) en días laborables (evitando sábados, domingos y festivos).` : 'No había nuevas tareas recurrentes pendientes para este periodo.');
-        renderModule();
-        openOptimizarModal(activeOptTab);
-    };
-    window.planDeshacerUltimaGeneracion = function () {
-        if (!lastGeneratedRecurrentesIds.length) return;
-        const count = lastGeneratedRecurrentesIds.length;
-        if (!confirm(`¿Deshacer la última generación y eliminar las ${count} tarea(s) recurrente(s) creada(s)?`)) return;
-        const idSet = new Set(lastGeneratedRecurrentesIds);
-        state.asignaciones = state.asignaciones.filter(a => !idSet.has(a.id));
-        lastGeneratedRecurrentesIds = [];
-        saveState();
-        renderModule();
-        openOptimizarModal(activeOptTab);
-    };
-    window.planRefreshOptProposals = function () {
-        const r = getOptRange();
-        pendingOptProposals = buildOptProposals(r.from, r.to);
-        openOptimizarModal('propuesta');
-    };
-    window.planToggleOptProposal = function (idx, checked) {
-        if (pendingOptProposals[idx]) {
-            pendingOptProposals[idx].checked = Boolean(checked);
-            openOptimizarModal('propuesta');
-        }
-    };
-    window.planEditOptProposalAddr = function (idx, newVal) {
-        if (pendingOptProposals[idx] && pendingOptProposals[idx].patch) {
-            pendingOptProposals[idx].patch.ubicacion = (newVal || '').trim();
-        }
-    };
-    window.planApplyOptProposals = function () {
-        const toApply = (pendingOptProposals || []).filter(p => p.checked && p.patch);
-        if (!toApply.length) return;
-        if (!confirm(`¿Confirmar y aplicar los ${toApply.length} cambio(s) seleccionado(s) al calendario?\n(Podrás revertirlos con el botón "Deshacer optimización".)`)) return;
-
-        lastOptBackup = JSON.parse(JSON.stringify(state.asignaciones));
-        toApply.forEach(p => {
-            const idx = state.asignaciones.findIndex(a => a.id === p.asigId);
-            if (idx >= 0) {
-                state.asignaciones[idx] = { ...state.asignaciones[idx], ...p.patch };
-            }
-        });
-        pendingOptProposals = [];
-        saveState();
-        renderModule();
-        openOptimizarModal('propuesta');
-    };
-    window.planDeshacerOptimizacion = function () {
-        if (!lastOptBackup) return;
-        if (!confirm('¿Restaurar todas las asignaciones al estado anterior a la última optimización?')) return;
-        state.asignaciones = JSON.parse(JSON.stringify(lastOptBackup));
-        lastOptBackup = null;
-        saveState();
+        alert(added > 0 ? `Se han generado ${added} tarea(s) recurrente(s) en días laborables (evitando sábados, domingos y festivos).` : 'No había nuevas tareas recurrentes pendientes para este periodo.');
         renderModule();
         openOptimizarModal(activeOptTab);
     };
