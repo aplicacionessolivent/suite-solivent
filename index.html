@@ -70,6 +70,13 @@
                     <span class="hidden sm:inline">Buscar en toda la suite...</span>
                     <kbd class="hidden md:inline-block px-1.5 py-0.5 text-[10px] font-mono bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded text-gray-500">Ctrl+K</kbd>
                 </button>
+                <div class="flex items-center gap-1.5 bg-gray-100 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-xl px-2 py-1">
+                    <i class="fa-solid fa-user text-brand-600 dark:text-brand-400 text-xs"></i>
+                    <select id="suiteActiveUserSelect" onchange="setActiveSuiteUser(this.value)" title="Seleccionar usuario activo" class="bg-transparent text-xs font-bold text-gray-800 dark:text-gray-100 focus:outline-none cursor-pointer"></select>
+                    <button type="button" id="btnSuitePermsAdmin" onclick="openSuitePermsAdminModal()" class="hidden p-1 text-indigo-600 dark:text-indigo-300 hover:bg-white dark:hover:bg-gray-600 rounded-lg transition text-xs" title="Administrar permisos de módulos por usuario">
+                        <i class="fa-solid fa-user-shield"></i>
+                    </button>
+                </div>
                 <button id="themeToggleBtn" class="p-2.5 text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-colors" title="Cambiar tema">
                     <i class="fa-solid fa-moon text-lg dark:hidden"></i>
                     <i class="fa-solid fa-sun text-lg hidden dark:block"></i>
@@ -4746,6 +4753,49 @@
             </form>
 
             <div id="fcUsersRolesListContainer" class="divide-y divide-gray-100 dark:divide-gray-700 border border-gray-200 dark:border-gray-700 rounded-xl max-h-64 overflow-y-auto"></div>
+        </div>
+    </div>
+
+
+    <!-- Modal Administración de Permisos por Usuario -->
+    <div id="suitePermsAdminModal" class="fixed inset-0 bg-black/65 backdrop-blur-sm flex items-center justify-center hidden z-[90] p-4" onclick="if(event.target===this) closeSuitePermsAdminModal()">
+        <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-2xl max-w-6xl w-full p-6 space-y-4 border border-gray-200 dark:border-gray-700 max-h-[92vh] overflow-y-auto">
+            <div class="flex justify-between items-center border-b border-gray-100 dark:border-gray-700 pb-3">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 bg-indigo-50 dark:bg-indigo-900/40 text-indigo-600 dark:text-indigo-300 rounded-xl flex items-center justify-center text-lg">
+                        <i class="fa-solid fa-user-shield"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-base font-bold text-gray-900 dark:text-white">Permisos de Módulos por Usuario</h3>
+                        <p class="text-xs text-gray-400">Marca qué módulos puede ver y abrir cada persona. Los administradores tienen acceso total.</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeSuitePermsAdminModal()" class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"><i class="fa-solid fa-xmark text-lg"></i></button>
+            </div>
+
+            <form onsubmit="addSuiteUserPerm(event)" class="flex flex-wrap items-center gap-2 bg-gray-50 dark:bg-gray-700/40 p-3 rounded-xl border border-gray-200 dark:border-gray-600 text-xs">
+                <input type="text" id="suiteNewPermUserName" required placeholder="Nombre del nuevo usuario..." class="flex-1 min-w-[200px] px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white font-semibold">
+                <button type="submit" class="px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white font-bold rounded-lg transition flex items-center gap-1.5">
+                    <i class="fa-solid fa-user-plus"></i> Añadir usuario
+                </button>
+            </form>
+
+            <div class="overflow-x-auto border border-gray-200 dark:border-gray-700 rounded-xl">
+                <table class="w-full text-xs border-collapse">
+                    <thead id="suitePermsTableHead"></thead>
+                    <tbody id="suitePermsTableBody" class="bg-white dark:bg-gray-800"></tbody>
+                </table>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-gray-100 dark:border-gray-700">
+                <span id="suitePermsSyncStatus" class="text-[11px] text-gray-500 dark:text-gray-400"></span>
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="closeSuitePermsAdminModal()" class="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-xl text-xs font-semibold hover:bg-gray-100 dark:hover:bg-gray-700 transition">Cerrar</button>
+                    <button type="button" onclick="saveAndSyncSuitePermissions()" class="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow transition flex items-center gap-1.5">
+                        <i class="fa-solid fa-floppy-disk"></i> Guardar y sincronizar
+                    </button>
+                </div>
+            </div>
         </div>
     </div>
 

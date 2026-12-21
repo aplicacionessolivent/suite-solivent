@@ -271,7 +271,7 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs
             const container = document.getElementById('homeModulesGrid');
             if (!container) return;
 
-            const modules = getHomeModulesOrder();
+            const modules = getHomeModulesOrder().filter(m => (typeof isModuleAllowedForActiveUser === 'function') ? isModuleAllowedForActiveUser(m.key) : true);
             container.innerHTML = modules.map(m => {
                 const theme = getHomeCardTheme(m.color);
                 return `
@@ -322,6 +322,10 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs
 
         function handleHomeModuleClick(key) {
             if (justDraggedHome) return;
+            if (typeof isModuleAllowedForActiveUser === 'function' && !isModuleAllowedForActiveUser(key)) {
+                if (typeof showToast === 'function') showToast('No tienes acceso a este módulo con el usuario actual');
+                return;
+            }
             if (key === 'mail') {
                 const shared = typeof loadStoredGmailToken === 'function' ? loadStoredGmailToken() : { token: null, expiresAt: 0 };
                 if (shared.token && Date.now() < shared.expiresAt) {
@@ -1444,6 +1448,11 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs
         }
 
         function switchTab(tabKey) {
+            if (tabKey && tabKey !== 'home' && typeof isModuleAllowedForActiveUser === 'function' && !isModuleAllowedForActiveUser(tabKey)) {
+                if (typeof showToast === 'function') showToast('No tienes acceso a este módulo con el usuario actual');
+                goToHome();
+                return;
+            }
             activeTabKey = tabKey;
             document.getElementById('sectionHome').classList.add('hidden');
 
