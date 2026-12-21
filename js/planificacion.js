@@ -1838,8 +1838,8 @@
         }
         // Detectar si una dirección escrita podría estar incompleta (sin ciudad/zona o código postal)
         const lower = text.toLowerCase();
-        const knownAreas = ['valencia', 'paterna', 'la canyada', 'la cañada', 'mislata', 'burjassot', 'torrent', 'manises', 'quart', 'aldaia', 'alaquàs', 'alaquas', 'xirivella', 'picanya', 'paiporta', 'catarroja', 'alfafar', 'massamagrell', 'puçol', 'sagunto', 'gandia', 'alzira', 'xàtiva', 'betera', 'bétera', 'l'eliana', 'eliana', 'pobla de vallbona', 'godella', 'rocafort', 'moncada', 'alboraya', 'alboraia', 'cullera', 'requena', 'utiel', 'ontinyent', 'castellón', 'castellon', 'alicante'];
-        const hasPostalCode = /\d{5}/.test(text);
+        const knownAreas = ['valencia', 'paterna', 'la canyada', 'la cañada', 'mislata', 'burjassot', 'torrent', 'manises', 'quart', 'aldaia', 'alaquàs', 'alaquas', 'xirivella', 'picanya', 'paiporta', 'catarroja', 'alfafar', 'massamagrell', 'puçol', 'sagunto', 'gandia', 'alzira', 'xàtiva', 'betera', 'bétera', "l'eliana", 'eliana', 'pobla de vallbona', 'godella', 'rocafort', 'moncada', 'alboraya', 'alboraia', 'cullera', 'requena', 'utiel', 'ontinyent', 'castellón', 'castellon', 'alicante'];
+        const hasPostalCode = /\b\d{5}\b/.test(text);
         const hasCommaCity = text.includes(',') && text.split(',')[1].trim().length >= 3;
         const hasKnownArea = knownAreas.some(a => lower.includes(a));
         const isAmbiguous = Boolean(text && !url && !hasPostalCode && !hasKnownArea && !hasCommaCity);
