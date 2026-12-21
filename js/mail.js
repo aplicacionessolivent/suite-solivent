@@ -1758,6 +1758,14 @@
             document.getElementById('mailComposeCc').value = prefill.cc || '';
             document.getElementById('mailComposeSubject').value = prefill.subject || '';
             document.getElementById('mailComposeBody').value = prefill.body || '';
+            const editorEl = document.getElementById('mailComposeBodyEditor');
+            if (editorEl) {
+                if (prefill.htmlBody) {
+                    editorEl.innerHTML = prefill.htmlBody;
+                } else {
+                    editorEl.innerHTML = plainTextToSimpleHtml(prefill.body || '');
+                }
+            }
 
             mailComposeAttachments = Array.isArray(prefill.attachments) ? [...prefill.attachments] : [];
             renderMailComposeAttachments();
@@ -1779,6 +1787,10 @@
                 subjInput.value = tpl.subject || '';
             }
             bodyInput.value = tpl.body + (bodyInput.value ? '\n\n' + bodyInput.value : '');
+            const editorEl = document.getElementById('mailComposeBodyEditor');
+            if (editorEl) {
+                editorEl.innerHTML = plainTextToSimpleHtml(tpl.body) + (editorEl.innerHTML ? '<br><br>' + editorEl.innerHTML : '');
+            }
             showToast('Plantilla insertada');
         }
 
@@ -1833,8 +1845,9 @@
             return `=?UTF-8?B?${btoa(bin)}?=`;
         }
 
-        function buildRawMimeMessage({ to, cc, subject, plainBody, inReplyTo, attachments }) {
+        function buildRawMimeMessage({ to, cc, subject, plainBody, htmlBody, inReplyTo, attachments }) {
             const boundary = "----=_Part_Solivent_" + Math.random().toString(36).slice(2);
+            const altBoundary = "----=_Alt_Solivent_" + Math.random().toString(36).slice(2);
             const headers = [
                 `To: ${to}`,
                 cc ? `Cc: ${cc}` : null,
@@ -1844,19 +1857,42 @@
                 `MIME-Version: 1.0`
             ].filter(Boolean);
 
+            const hasHtml = Boolean(htmlBody && String(htmlBody).trim());
+            const buildBodyAlternative = () => {
+                if (!hasHtml) {
+                    return [
+                        `Content-Type: text/plain; charset="UTF-8"`,
+                        `Content-Transfer-Encoding: 8bit`,
+                        ``,
+                        plainBody
+                    ];
+                }
+                const wrappedHtml = `<!DOCTYPE html><html><head><meta charset="UTF-8"></head><body style="font-family: Arial, Helvetica, sans-serif; font-size: 13px; line-height: 1.5; color: #1f2937;">${htmlBody}</body></html>`;
+                return [
+                    `Content-Type: multipart/alternative; boundary="${altBoundary}"`,
+                    ``,
+                    `--${altBoundary}`,
+                    `Content-Type: text/plain; charset="UTF-8"`,
+                    `Content-Transfer-Encoding: 8bit`,
+                    ``,
+                    plainBody,
+                    `--${altBoundary}`,
+                    `Content-Type: text/html; charset="UTF-8"`,
+                    `Content-Transfer-Encoding: 8bit`,
+                    ``,
+                    wrappedHtml,
+                    `--${altBoundary}--`
+                ];
+            };
+
             if (!attachments || attachments.length === 0) {
-                headers.push(`Content-Type: text/plain; charset="UTF-8"`);
-                headers.push(`Content-Transfer-Encoding: 8bit`);
-                return headers.join('\r\n') + '\r\n\r\n' + plainBody;
+                return headers.join('\r\n') + '\r\n' + buildBodyAlternative().join('\r\n');
             }
 
             headers.push(`Content-Type: multipart/mixed; boundary="${boundary}"`);
             let bodyParts = [
                 `--${boundary}`,
-                `Content-Type: text/plain; charset="UTF-8"`,
-                `Content-Transfer-Encoding: 8bit`,
-                ``,
-                plainBody
+                ...buildBodyAlternative()
             ];
 
             attachments.forEach(att => {
@@ -1971,7 +2007,14 @@
             const to = document.getElementById('mailComposeTo').value.trim();
             const cc = document.getElementById('mailComposeCc').value.trim();
             const subject = document.getElementById('mailComposeSubject').value.trim();
+            const editorEl = document.getElementById('mailComposeBodyEditor');
+            if (editorEl) syncMailComposeEditorToTextarea();
             const plainBody = document.getElementById('mailComposeBody').value;
+            const htmlBody = editorEl ? editorEl.innerHTML.trim() : '';
+            if (!plainBody.trim() && !htmlBody) {
+                if (typeof showToast === 'function') showToast('Escribe un mensaje antes de enviar');
+                return;
+            }
             const threadId = document.getElementById('mailComposeThreadId').value.trim() || null;
 
             const btn = document.getElementById('btnSendSuiteMail');
@@ -1985,6 +2028,7 @@
                     cc,
                     subject,
                     plainBody,
+                    htmlBody,
                     inReplyTo: activeComposeInReplyTo,
                     attachments: mailComposeAttachments
                 });
@@ -2352,4 +2396,46 @@
             } catch (err) {
                 if (typeof showToast === 'function') showToast('Error en acción masiva: ' + err.message, 'error');
             }
+        }
+
+
+        // =========================================================================
+        // FORMATO ENRIQUECIDO (HTML) EN REDACTOR DE CORREO
+        // =========================================================================
+        function plainTextToSimpleHtml(text) {
+            return String(text || '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/\n/g, '<br>');
+        }
+
+        function syncMailComposeEditorToTextarea() {
+            const editorEl = document.getElementById('mailComposeBodyEditor');
+            const taEl = document.getElementById('mailComposeBody');
+            if (!editorEl || !taEl) return;
+            taEl.value = (editorEl.innerText || editorEl.textContent || '').trim();
+        }
+
+        function execMailFormatCmd(cmd, value = null) {
+            const editorEl = document.getElementById('mailComposeBodyEditor');
+            if (!editorEl) return;
+            editorEl.focus();
+            try {
+                document.execCommand(cmd, false, value);
+            } catch (e) {}
+            syncMailComposeEditorToTextarea();
+        }
+
+        function insertMailComposeLink() {
+            const editorEl = document.getElementById('mailComposeBodyEditor');
+            if (!editorEl) return;
+            const url = prompt('Introduce la URL del enlace (ej: https://solivent.eu):', 'https://');
+            if (!url || !url.trim() || url.trim() === 'https://') return;
+            const cleanUrl = url.trim();
+            editorEl.focus();
+            try {
+                document.execCommand('createLink', false, cleanUrl);
+            } catch (e) {}
+            syncMailComposeEditorToTextarea();
         }

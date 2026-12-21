@@ -3486,8 +3486,42 @@
                 </div>
 
                 <div>
-                    <label class="block font-semibold text-gray-700 dark:text-gray-300 mb-1">Mensaje *</label>
-                    <textarea id="mailComposeBody" rows="8" required placeholder="Escribe aquí tu correo..." class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white text-xs leading-relaxed focus:ring-2 focus:ring-brand-500 focus:outline-none"></textarea>
+                    <div class="flex items-center justify-between mb-1">
+                        <label class="block font-semibold text-gray-700 dark:text-gray-300">Mensaje *</label>
+                        <span class="text-[10px] text-gray-400">Formato enriquecido (HTML + texto plano)</span>
+                    </div>
+                    <!-- Barra de formato de correo -->
+                    <div id="mailComposeToolbar" class="flex flex-wrap items-center gap-1 p-1.5 bg-gray-100 dark:bg-gray-700/70 border border-b-0 border-gray-300 dark:border-gray-600 rounded-t-lg text-gray-700 dark:text-gray-200">
+                        <button type="button" onmousedown="event.preventDefault(); execMailFormatCmd('bold')" class="w-7 h-7 rounded hover:bg-white dark:hover:bg-gray-600 flex items-center justify-center text-xs transition" title="Negrita (Ctrl+B)"><i class="fa-solid fa-bold"></i></button>
+                        <button type="button" onmousedown="event.preventDefault(); execMailFormatCmd('italic')" class="w-7 h-7 rounded hover:bg-white dark:hover:bg-gray-600 flex items-center justify-center text-xs transition" title="Cursiva (Ctrl+I)"><i class="fa-solid fa-italic"></i></button>
+                        <button type="button" onmousedown="event.preventDefault(); execMailFormatCmd('underline')" class="w-7 h-7 rounded hover:bg-white dark:hover:bg-gray-600 flex items-center justify-center text-xs transition" title="Subrayado (Ctrl+U)"><i class="fa-solid fa-underline"></i></button>
+                        <button type="button" onmousedown="event.preventDefault(); execMailFormatCmd('strikeThrough')" class="w-7 h-7 rounded hover:bg-white dark:hover:bg-gray-600 flex items-center justify-center text-xs transition" title="Tachado"><i class="fa-solid fa-strikethrough"></i></button>
+                        <span class="w-px h-4 bg-gray-300 dark:bg-gray-500 mx-0.5"></span>
+                        <label class="w-7 h-7 rounded hover:bg-white dark:hover:bg-gray-600 flex items-center justify-center text-xs cursor-pointer transition relative" title="Color de texto">
+                            <i class="fa-solid fa-font"></i>
+                            <input type="color" id="mailFormatTextColor" value="#1f2937" onchange="execMailFormatCmd('foreColor', this.value)" class="sr-only">
+                        </label>
+                        <label class="w-7 h-7 rounded hover:bg-white dark:hover:bg-gray-600 flex items-center justify-center text-xs cursor-pointer transition relative" title="Color de resaltado">
+                            <i class="fa-solid fa-highlighter text-amber-500"></i>
+                            <input type="color" id="mailFormatBgColor" value="#fef08a" onchange="execMailFormatCmd('hiliteColor', this.value)" class="sr-only">
+                        </label>
+                        <span class="w-px h-4 bg-gray-300 dark:bg-gray-500 mx-0.5"></span>
+                        <button type="button" onmousedown="event.preventDefault(); execMailFormatCmd('insertUnorderedList')" class="w-7 h-7 rounded hover:bg-white dark:hover:bg-gray-600 flex items-center justify-center text-xs transition" title="Lista con viñetas"><i class="fa-solid fa-list-ul"></i></button>
+                        <button type="button" onmousedown="event.preventDefault(); execMailFormatCmd('insertOrderedList')" class="w-7 h-7 rounded hover:bg-white dark:hover:bg-gray-600 flex items-center justify-center text-xs transition" title="Lista numerada"><i class="fa-solid fa-list-ol"></i></button>
+                        <span class="w-px h-4 bg-gray-300 dark:bg-gray-500 mx-0.5"></span>
+                        <button type="button" onmousedown="event.preventDefault(); execMailFormatCmd('justifyLeft')" class="w-7 h-7 rounded hover:bg-white dark:hover:bg-gray-600 flex items-center justify-center text-xs transition" title="Alinear a la izquierda"><i class="fa-solid fa-align-left"></i></button>
+                        <button type="button" onmousedown="event.preventDefault(); execMailFormatCmd('justifyCenter')" class="w-7 h-7 rounded hover:bg-white dark:hover:bg-gray-600 flex items-center justify-center text-xs transition" title="Centrar"><i class="fa-solid fa-align-center"></i></button>
+                        <button type="button" onmousedown="event.preventDefault(); execMailFormatCmd('justifyRight')" class="w-7 h-7 rounded hover:bg-white dark:hover:bg-gray-600 flex items-center justify-center text-xs transition" title="Alinear a la derecha"><i class="fa-solid fa-align-right"></i></button>
+                        <span class="w-px h-4 bg-gray-300 dark:bg-gray-500 mx-0.5"></span>
+                        <button type="button" onmousedown="event.preventDefault(); execMailFormatCmd('outdent')" class="w-7 h-7 rounded hover:bg-white dark:hover:bg-gray-600 flex items-center justify-center text-xs transition" title="Reducir sangría"><i class="fa-solid fa-outdent"></i></button>
+                        <button type="button" onmousedown="event.preventDefault(); execMailFormatCmd('indent')" class="w-7 h-7 rounded hover:bg-white dark:hover:bg-gray-600 flex items-center justify-center text-xs transition" title="Aumentar sangría"><i class="fa-solid fa-indent"></i></button>
+                        <span class="w-px h-4 bg-gray-300 dark:bg-gray-500 mx-0.5"></span>
+                        <button type="button" onmousedown="event.preventDefault(); insertMailComposeLink()" class="w-7 h-7 rounded hover:bg-white dark:hover:bg-gray-600 flex items-center justify-center text-xs transition" title="Insertar enlace"><i class="fa-solid fa-link"></i></button>
+                        <button type="button" onmousedown="event.preventDefault(); execMailFormatCmd('formatBlock', 'BLOCKQUOTE')" class="w-7 h-7 rounded hover:bg-white dark:hover:bg-gray-600 flex items-center justify-center text-xs transition" title="Cita"><i class="fa-solid fa-quote-right"></i></button>
+                        <button type="button" onmousedown="event.preventDefault(); execMailFormatCmd('removeFormat')" class="w-7 h-7 rounded hover:bg-white dark:hover:bg-gray-600 flex items-center justify-center text-xs transition" title="Limpiar formato"><i class="fa-solid fa-eraser"></i></button>
+                    </div>
+                    <div id="mailComposeBodyEditor" contenteditable="true" oninput="syncMailComposeEditorToTextarea()" data-placeholder="Escribe aquí tu correo..." class="w-full min-h-[180px] max-h-[360px] overflow-y-auto px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-b-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white text-xs leading-relaxed focus:ring-2 focus:ring-brand-500 focus:outline-none"></div>
+                    <textarea id="mailComposeBody" rows="8" class="hidden" placeholder="Escribe aquí tu correo..."></textarea>
                 </div>
 
                 <!-- Adjuntos (con soporte Drag & Drop directo) -->
