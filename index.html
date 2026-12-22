@@ -4798,6 +4798,9 @@
             <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-gray-100 dark:border-gray-700">
                 <span id="suitePermsSyncStatus" class="text-[11px] text-gray-500 dark:text-gray-400"></span>
                 <div class="flex items-center gap-2">
+                    <button type="button" onclick="setSuiteAdminPin()" class="px-3.5 py-2 bg-amber-50 hover:bg-amber-100 dark:bg-amber-900/30 dark:hover:bg-amber-900/50 text-amber-800 dark:text-amber-200 border border-amber-300 dark:border-amber-700 rounded-xl text-xs font-bold transition flex items-center gap-1.5" title="Configurar o cambiar el PIN de administrador para abrir este panel">
+                        <i class="fa-solid fa-key"></i> Configurar PIN
+                    </button>
                     <button type="button" onclick="closeSuitePermsAdminModal()" class="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-xl text-xs font-semibold hover:bg-gray-100 dark:hover:bg-gray-700 transition">Cerrar</button>
                     <button type="button" onclick="saveAndSyncSuitePermissions()" class="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow transition flex items-center gap-1.5">
                         <i class="fa-solid fa-floppy-disk"></i> Guardar y sincronizar
