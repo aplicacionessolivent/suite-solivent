@@ -206,60 +206,158 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs
 
         const HOME_CARD_COLOR_THEMES = {
             default: {
-                label: 'Neutro (Por defecto)',
+                label: 'Neutro',
                 swatch: 'bg-white dark:bg-gray-700 border-gray-300 dark:border-gray-500',
                 card: 'bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700 hover:border-brand-500',
                 icon: 'bg-blue-50 dark:bg-gray-700 text-brand-600 dark:text-brand-400',
                 sub: 'text-gray-400 dark:text-gray-400'
             },
-            blue: {
-                label: 'Azul suave',
-                swatch: 'bg-blue-200 dark:bg-blue-700 border-blue-400',
-                card: 'bg-blue-50/90 dark:bg-blue-950/40 border-blue-200 dark:border-blue-800 hover:border-blue-500',
-                icon: 'bg-blue-100 dark:bg-blue-900/70 text-blue-700 dark:text-blue-300',
-                sub: 'text-blue-700/75 dark:text-blue-300/80'
+            slate: {
+                label: 'Pizarra',
+                swatch: 'bg-slate-300 dark:bg-slate-600 border-slate-400',
+                card: 'bg-slate-50/90 dark:bg-slate-900/50 border-slate-300 dark:border-slate-700 hover:border-slate-500',
+                icon: 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300',
+                sub: 'text-slate-600/80 dark:text-slate-400'
             },
-            emerald: {
-                label: 'Verde esmeralda',
-                swatch: 'bg-emerald-200 dark:bg-emerald-700 border-emerald-400',
-                card: 'bg-emerald-50/90 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 hover:border-emerald-500',
-                icon: 'bg-emerald-100 dark:bg-emerald-900/70 text-emerald-700 dark:text-emerald-300',
-                sub: 'text-emerald-700/75 dark:text-emerald-300/80'
+            zinc: {
+                label: 'Grafito',
+                swatch: 'bg-zinc-300 dark:bg-zinc-600 border-zinc-400',
+                card: 'bg-zinc-50/90 dark:bg-zinc-900/50 border-zinc-300 dark:border-zinc-700 hover:border-zinc-500',
+                icon: 'bg-zinc-200 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300',
+                sub: 'text-zinc-600/80 dark:text-zinc-400'
             },
-            amber: {
-                label: 'Ámbar / Dorado',
-                swatch: 'bg-amber-200 dark:bg-amber-700 border-amber-400',
-                card: 'bg-amber-50/90 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800 hover:border-amber-500',
-                icon: 'bg-amber-100 dark:bg-amber-900/70 text-amber-700 dark:text-amber-300',
-                sub: 'text-amber-800/75 dark:text-amber-300/80'
+            stone: {
+                label: 'Piedra',
+                swatch: 'bg-stone-300 dark:bg-stone-600 border-stone-400',
+                card: 'bg-stone-50/90 dark:bg-stone-900/50 border-stone-300 dark:border-stone-700 hover:border-stone-500',
+                icon: 'bg-stone-200 dark:bg-stone-800 text-stone-700 dark:text-stone-300',
+                sub: 'text-stone-600/80 dark:text-stone-400'
             },
-            purple: {
-                label: 'Morado / Lavanda',
-                swatch: 'bg-purple-200 dark:bg-purple-700 border-purple-400',
-                card: 'bg-purple-50/90 dark:bg-purple-950/40 border-purple-200 dark:border-purple-800 hover:border-purple-500',
-                icon: 'bg-purple-100 dark:bg-purple-900/70 text-purple-700 dark:text-purple-300',
-                sub: 'text-purple-700/75 dark:text-purple-300/80'
+            red: {
+                label: 'Rojo',
+                swatch: 'bg-red-200 dark:bg-red-700 border-red-400',
+                card: 'bg-red-50/90 dark:bg-red-950/40 border-red-200 dark:border-red-800 hover:border-red-500',
+                icon: 'bg-red-100 dark:bg-red-900/70 text-red-700 dark:text-red-300',
+                sub: 'text-red-700/75 dark:text-red-300/80'
             },
             rose: {
-                label: 'Coral / Rosa suave',
+                label: 'Coral',
                 swatch: 'bg-rose-200 dark:bg-rose-700 border-rose-400',
                 card: 'bg-rose-50/90 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800 hover:border-rose-500',
                 icon: 'bg-rose-100 dark:bg-rose-900/70 text-rose-700 dark:text-rose-300',
                 sub: 'text-rose-700/75 dark:text-rose-300/80'
             },
+            pink: {
+                label: 'Rosa',
+                swatch: 'bg-pink-200 dark:bg-pink-700 border-pink-400',
+                card: 'bg-pink-50/90 dark:bg-pink-950/40 border-pink-200 dark:border-pink-800 hover:border-pink-500',
+                icon: 'bg-pink-100 dark:bg-pink-900/70 text-pink-700 dark:text-pink-300',
+                sub: 'text-pink-700/75 dark:text-pink-300/80'
+            },
+            fuchsia: {
+                label: 'Fucsia',
+                swatch: 'bg-fuchsia-200 dark:bg-fuchsia-700 border-fuchsia-400',
+                card: 'bg-fuchsia-50/90 dark:bg-fuchsia-950/40 border-fuchsia-200 dark:border-fuchsia-800 hover:border-fuchsia-500',
+                icon: 'bg-fuchsia-100 dark:bg-fuchsia-900/70 text-fuchsia-700 dark:text-fuchsia-300',
+                sub: 'text-fuchsia-700/75 dark:text-fuchsia-300/80'
+            },
+            purple: {
+                label: 'Morado',
+                swatch: 'bg-purple-200 dark:bg-purple-700 border-purple-400',
+                card: 'bg-purple-50/90 dark:bg-purple-950/40 border-purple-200 dark:border-purple-800 hover:border-purple-500',
+                icon: 'bg-purple-100 dark:bg-purple-900/70 text-purple-700 dark:text-purple-300',
+                sub: 'text-purple-700/75 dark:text-purple-300/80'
+            },
+            violet: {
+                label: 'Violeta',
+                swatch: 'bg-violet-200 dark:bg-violet-700 border-violet-400',
+                card: 'bg-violet-50/90 dark:bg-violet-950/40 border-violet-200 dark:border-violet-800 hover:border-violet-500',
+                icon: 'bg-violet-100 dark:bg-violet-900/70 text-violet-700 dark:text-violet-300',
+                sub: 'text-violet-700/75 dark:text-violet-300/80'
+            },
+            indigo: {
+                label: 'Índigo',
+                swatch: 'bg-indigo-200 dark:bg-indigo-700 border-indigo-400',
+                card: 'bg-indigo-50/90 dark:bg-indigo-950/40 border-indigo-200 dark:border-indigo-800 hover:border-indigo-500',
+                icon: 'bg-indigo-100 dark:bg-indigo-900/70 text-indigo-700 dark:text-indigo-300',
+                sub: 'text-indigo-700/75 dark:text-indigo-300/80'
+            },
+            blue: {
+                label: 'Azul',
+                swatch: 'bg-blue-200 dark:bg-blue-700 border-blue-400',
+                card: 'bg-blue-50/90 dark:bg-blue-950/40 border-blue-200 dark:border-blue-800 hover:border-blue-500',
+                icon: 'bg-blue-100 dark:bg-blue-900/70 text-blue-700 dark:text-blue-300',
+                sub: 'text-blue-700/75 dark:text-blue-300/80'
+            },
+            sky: {
+                label: 'Celeste',
+                swatch: 'bg-sky-200 dark:bg-sky-700 border-sky-400',
+                card: 'bg-sky-50/90 dark:bg-sky-950/40 border-sky-200 dark:border-sky-800 hover:border-sky-500',
+                icon: 'bg-sky-100 dark:bg-sky-900/70 text-sky-700 dark:text-sky-300',
+                sub: 'text-sky-700/75 dark:text-sky-300/80'
+            },
             cyan: {
-                label: 'Turquesa / Cian',
+                label: 'Cian',
                 swatch: 'bg-cyan-200 dark:bg-cyan-700 border-cyan-400',
                 card: 'bg-cyan-50/90 dark:bg-cyan-950/40 border-cyan-200 dark:border-cyan-800 hover:border-cyan-500',
                 icon: 'bg-cyan-100 dark:bg-cyan-900/70 text-cyan-700 dark:text-cyan-300',
                 sub: 'text-cyan-800/75 dark:text-cyan-300/80'
             },
-            indigo: {
-                label: 'Índigo suave',
-                swatch: 'bg-indigo-200 dark:bg-indigo-700 border-indigo-400',
-                card: 'bg-indigo-50/90 dark:bg-indigo-950/40 border-indigo-200 dark:border-indigo-800 hover:border-indigo-500',
-                icon: 'bg-indigo-100 dark:bg-indigo-900/70 text-indigo-700 dark:text-indigo-300',
-                sub: 'text-indigo-700/75 dark:text-indigo-300/80'
+            teal: {
+                label: 'Turquesa',
+                swatch: 'bg-teal-200 dark:bg-teal-700 border-teal-400',
+                card: 'bg-teal-50/90 dark:bg-teal-950/40 border-teal-200 dark:border-teal-800 hover:border-teal-500',
+                icon: 'bg-teal-100 dark:bg-teal-900/70 text-teal-700 dark:text-teal-300',
+                sub: 'text-teal-700/75 dark:text-teal-300/80'
+            },
+            emerald: {
+                label: 'Esmeralda',
+                swatch: 'bg-emerald-200 dark:bg-emerald-700 border-emerald-400',
+                card: 'bg-emerald-50/90 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 hover:border-emerald-500',
+                icon: 'bg-emerald-100 dark:bg-emerald-900/70 text-emerald-700 dark:text-emerald-300',
+                sub: 'text-emerald-700/75 dark:text-emerald-300/80'
+            },
+            green: {
+                label: 'Verde',
+                swatch: 'bg-green-200 dark:bg-green-700 border-green-400',
+                card: 'bg-green-50/90 dark:bg-green-950/40 border-green-200 dark:border-green-800 hover:border-green-500',
+                icon: 'bg-green-100 dark:bg-green-900/70 text-green-700 dark:text-green-300',
+                sub: 'text-green-700/75 dark:text-green-300/80'
+            },
+            lime: {
+                label: 'Lima',
+                swatch: 'bg-lime-200 dark:bg-lime-700 border-lime-400',
+                card: 'bg-lime-50/90 dark:bg-lime-950/40 border-lime-200 dark:border-lime-800 hover:border-lime-500',
+                icon: 'bg-lime-100 dark:bg-lime-900/70 text-lime-700 dark:text-lime-300',
+                sub: 'text-lime-700/75 dark:text-lime-300/80'
+            },
+            yellow: {
+                label: 'Amarillo',
+                swatch: 'bg-yellow-200 dark:bg-yellow-600 border-yellow-400',
+                card: 'bg-yellow-50/90 dark:bg-yellow-950/40 border-yellow-300 dark:border-yellow-700 hover:border-yellow-500',
+                icon: 'bg-yellow-100 dark:bg-yellow-900/70 text-yellow-800 dark:text-yellow-200',
+                sub: 'text-yellow-800/75 dark:text-yellow-300/80'
+            },
+            amber: {
+                label: 'Ámbar',
+                swatch: 'bg-amber-200 dark:bg-amber-700 border-amber-400',
+                card: 'bg-amber-50/90 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800 hover:border-amber-500',
+                icon: 'bg-amber-100 dark:bg-amber-900/70 text-amber-700 dark:text-amber-300',
+                sub: 'text-amber-800/75 dark:text-amber-300/80'
+            },
+            orange: {
+                label: 'Naranja',
+                swatch: 'bg-orange-200 dark:bg-orange-700 border-orange-400',
+                card: 'bg-orange-50/90 dark:bg-orange-950/40 border-orange-200 dark:border-orange-800 hover:border-orange-500',
+                icon: 'bg-orange-100 dark:bg-orange-900/70 text-orange-700 dark:text-orange-300',
+                sub: 'text-orange-800/75 dark:text-orange-300/80'
+            },
+            bronze: {
+                label: 'Bronce',
+                swatch: 'bg-amber-300 dark:bg-amber-800 border-amber-600',
+                card: 'bg-amber-100/70 dark:bg-amber-950/60 border-amber-300 dark:border-amber-700 hover:border-amber-600',
+                icon: 'bg-amber-200/80 dark:bg-amber-900/80 text-amber-900 dark:text-amber-200',
+                sub: 'text-amber-900/75 dark:text-amber-300/80'
             }
         };
 

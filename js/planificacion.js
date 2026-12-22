@@ -845,6 +845,24 @@
         return alerts;
     }
 
+    function getTaskCardColorClasses(colorKey) {
+        if (typeof HOME_CARD_COLOR_THEMES !== 'undefined' && colorKey && colorKey !== 'default' && HOME_CARD_COLOR_THEMES[colorKey]) {
+            return HOME_CARD_COLOR_THEMES[colorKey].card;
+        }
+        return 'bg-gray-50 dark:bg-gray-900/60 hover:bg-sky-50 dark:hover:bg-sky-950/40 border-gray-200 dark:border-gray-700';
+    }
+
+    function renderPlanColorSwatches(selectedColor) {
+        if (typeof HOME_CARD_COLOR_THEMES === 'undefined') return '';
+        const active = selectedColor || 'default';
+        return Object.entries(HOME_CARD_COLOR_THEMES).map(([key, cfg]) => {
+            const isSel = key === active;
+            return `<button type="button" onclick="planSelectAsigColor('${key}')" data-plan-color="${key}"
+                class="w-6 h-6 rounded-full border ${cfg.swatch} flex items-center justify-center transition ${isSel ? 'ring-2 ring-brand-600 scale-110' : 'hover:scale-105 opacity-90'}"
+                title="${esc(cfg.label)}">${isSel ? '<i class="fa-solid fa-check text-[9px] text-gray-800 dark:text-white"></i>' : ''}</button>`;
+        }).join('');
+    }
+
     function getRolBadgeClass(rol) {
         if (rol === 'Responsable') return 'bg-indigo-100 text-indigo-800 dark:bg-indigo-900/40 dark:text-indigo-200';
         if (rol === 'Operario') return 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-200';
@@ -1025,7 +1043,7 @@
                                                     }).filter(Boolean);
                                                     const hasAlerts = a.alertasSaltadas && a.alertasSaltadas.length > 0;
                                                     return `
-                                                        <div onclick="planOpenAsignacionModal('${a.id}')" class="plan-task-card cursor-pointer rounded-lg p-2 bg-gray-50 dark:bg-gray-900/60 hover:bg-sky-50 dark:hover:bg-sky-950/40 border border-gray-200 dark:border-gray-700 transition text-left">
+                                                        <div onclick="planOpenAsignacionModal('${a.id}')" class="plan-task-card cursor-pointer rounded-lg p-2 border transition text-left ${getTaskCardColorClasses(a.color)}">
                                                             <div class="flex items-start justify-between gap-1">
                                                                 <span class="font-semibold text-xs text-gray-900 dark:text-white leading-tight">${esc(a.titulo)}</span>
                                                                 <div class="flex items-center gap-1 shrink-0">
@@ -1617,6 +1635,11 @@
                             </div>
                         </div>
                         <div class="md:col-span-2">
+                            <label class="block text-xs font-semibold mb-1.5"><i class="fa-solid fa-palette text-brand-600 mr-1"></i>Color de la tarjeta</label>
+                            <input id="planAsigColor" type="hidden" value="${esc(data.color || 'default')}">
+                            <div id="planAsigColorSwatches" class="flex flex-wrap gap-1.5">${renderPlanColorSwatches(data.color || 'default')}</div>
+                        </div>
+                        <div class="md:col-span-2">
                             <label class="block text-xs font-semibold mb-1">Notas</label>
                             <input id="planAsigNotas" type="text" value="${esc(data.notas || '')}" class="w-full px-3 py-1.5 rounded-lg border border-gray-300 dark:border-gray-600 dark:bg-gray-900">
                         </div>
@@ -1693,6 +1716,7 @@
             requisitos: Array.from(document.querySelectorAll('input[name="planAsigReq"]:checked')).map(el => el.value),
             operariosIds: Array.from(document.querySelectorAll('input[name="planAsigOp"]:checked')).map(el => el.value),
             operariosFijosIds: Array.from(document.querySelectorAll('input[name="planAsigOpFijo"]:checked')).map(el => el.value),
+            color: document.getElementById('planAsigColor')?.value || 'default',
             notas: document.getElementById('planAsigNotas').value.trim(),
             alertasSaltadas: []
         };
@@ -2512,6 +2536,13 @@
     }
 
     // ---------- API GLOBAL ----------
+    window.planSelectAsigColor = function (colorKey) {
+        const inp = document.getElementById('planAsigColor');
+        if (inp) inp.value = colorKey || 'default';
+        const wrap = document.getElementById('planAsigColorSwatches');
+        if (wrap) wrap.innerHTML = renderPlanColorSwatches(colorKey || 'default');
+    };
+
     window.planEditVehiculoCaps = function (vehName) {
         const cur = getVehiculoCaps(vehName).join(', ');
         const next = prompt(`Capacidades / etiquetas para "${vehName}" (separadas por comas, ej: Plataforma, Restos de poda, Todoterreno, Turismo):`, cur);
