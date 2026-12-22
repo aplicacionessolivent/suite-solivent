@@ -222,6 +222,13 @@
         return d.toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit' });
     }
 
+    function safeHttpUrl(url, fallback = '#') {
+        const s = String(url || '').trim();
+        if (!s) return fallback;
+        if (/^https?:\/\//i.test(s)) return s;
+        return fallback;
+    }
+
     function esc(s) {
         return String(s ?? '')
             .replace(/&/g, '&amp;')
@@ -1052,7 +1059,7 @@
                                                                 </div>
                                                             </div>
                                                             ${(a.horaInicio || a.horaFin) ? `<div class="text-[10px] font-semibold text-sky-700 dark:text-sky-300 mt-0.5"><i class="fa-regular fa-clock mr-0.5"></i>${esc(a.horaInicio || '—')}–${esc(a.horaFin || '—')}</div>` : ''}
-                                                            ${(a.ubicacion || a.mapsUrl) ? `<div class="text-[10px] text-rose-600 dark:text-rose-400 mt-0.5 truncate" title="${esc(a.ubicacion || a.mapsUrl)}"><a href="${esc(a.mapsUrl || ('https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(a.ubicacion)))}" target="_blank" rel="noopener" onclick="event.stopPropagation()" class="hover:underline"><i class="fa-solid fa-location-dot mr-0.5"></i>${esc(a.ubicacion || 'Ver en Maps')}</a></div>` : ''}
+                                                            ${(a.ubicacion || a.mapsUrl) ? `<div class="text-[10px] text-rose-600 dark:text-rose-400 mt-0.5 truncate" title="${esc(a.ubicacion || a.mapsUrl)}"><a href="${esc(safeHttpUrl(a.mapsUrl, 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(a.ubicacion || '')))}" target="_blank" rel="noopener" onclick="event.stopPropagation()" class="hover:underline"><i class="fa-solid fa-location-dot mr-0.5"></i>${esc(a.ubicacion || 'Ver en Maps')}</a></div>` : ''}
                                                             ${a.vehiculo ? `<div class="text-[10px] text-indigo-600 dark:text-indigo-400 mt-0.5"><i class="fa-solid fa-truck mr-0.5"></i>${esc(a.vehiculo)}</div>` : ''}
                                                             ${names.length ? `<div class="text-[10px] text-gray-600 dark:text-gray-300 mt-1 leading-snug">${names.map(esc).join(', ')}</div>` : '<div class="text-[10px] italic text-gray-400 mt-1">Sin personal</div>'}
                                                             ${(a.requisitos || []).length ? `<div class="flex flex-wrap gap-0.5 mt-1">${a.requisitos.map(r => `<span class="text-[9px] px-1 py-0.5 rounded bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200">${esc(r)}</span>`).join('')}</div>` : ''}
@@ -1281,7 +1288,7 @@
                                     <tr class="hover:bg-gray-50 dark:hover:bg-gray-700/30">
                                         <td class="p-2 border border-gray-200 dark:border-gray-700 font-mono text-xs whitespace-nowrap">${esc(a.fecha)}</td>
                                         <td class="p-2 border border-gray-200 dark:border-gray-700 text-xs"><div class="capitalize">${esc(a.turno)}</div>${(a.horaInicio || a.horaFin) ? `<div class="text-[11px] font-mono text-sky-700 dark:text-sky-300">${esc(a.horaInicio || '—')}–${esc(a.horaFin || '—')}</div>` : ''}</td>
-                                        <td class="p-2 border border-gray-200 dark:border-gray-700 font-medium text-gray-900 dark:text-white"><div>${esc(a.titulo)}</div>${(a.ubicacion || a.mapsUrl) ? `<a href="${esc(a.mapsUrl || ('https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(a.ubicacion)))}" target="_blank" rel="noopener" class="text-[11px] font-normal text-rose-600 dark:text-rose-400 hover:underline"><i class="fa-solid fa-location-dot mr-0.5"></i>${esc(a.ubicacion || 'Ver en Maps')}</a>` : ''}</td>
+                                        <td class="p-2 border border-gray-200 dark:border-gray-700 font-medium text-gray-900 dark:text-white"><div>${esc(a.titulo)}</div>${(a.ubicacion || a.mapsUrl) ? `<a href="${esc(safeHttpUrl(a.mapsUrl, 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(a.ubicacion || '')))}" target="_blank" rel="noopener" class="text-[11px] font-normal text-rose-600 dark:text-rose-400 hover:underline"><i class="fa-solid fa-location-dot mr-0.5"></i>${esc(a.ubicacion || 'Ver en Maps')}</a>` : ''}</td>
                                         <td class="p-2 border border-gray-200 dark:border-gray-700 text-xs">${a.vehiculo ? esc(a.vehiculo) : '—'}</td>
                                         <td class="p-2 border border-gray-200 dark:border-gray-700 text-xs">${names.length ? names.map(esc).join(', ') : '<span class="text-gray-400">Sin asignar</span>'}</td>
                                         <td class="p-2 border border-gray-200 dark:border-gray-700 text-right whitespace-nowrap">
@@ -1926,7 +1933,7 @@
             if (stops.length === 0) return '';
             if (!originAddr) {
                 if (stops.length === 1) {
-                    return items[0].mapsUrl || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(stops[0])}`;
+                    return safeHttpUrl(items[0].mapsUrl, `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(stops[0])}`);
                 }
                 const origin = encodeURIComponent(stops[0]);
                 const destination = encodeURIComponent(stops[stops.length - 1]);

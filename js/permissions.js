@@ -48,6 +48,41 @@ let suitePermissionsState = null;
 let suiteAdminPinUnlocked = false;
 let suiteUnlockedUserIds = new Set();
 
+// --- Cifrado / Hash de PINes (PBKDF2-SHA256 con sal aleatoria, compatible con PINes antiguos) ---
+async function hashSuitePin(plain, existingSaltHex = null) {
+    const str = String(plain || '').trim();
+    if (!str) return '';
+    if (window.crypto && window.crypto.subtle) {
+        const saltBytes = existingSaltHex
+            ? new Uint8Array(existingSaltHex.match(/.{1,2}/g).map(b => parseInt(b, 16)))
+            : crypto.getRandomValues(new Uint8Array(16));
+        const saltHex = Array.from(saltBytes).map(b => b.toString(16).padStart(2, '0')).join('');
+        const keyMat = await crypto.subtle.importKey('raw', new TextEncoder().encode(str), 'PBKDF2', false, ['deriveBits']);
+        const derived = await crypto.subtle.deriveBits(
+            { name: 'PBKDF2', salt: saltBytes, iterations: 120000, hash: 'SHA-256' },
+            keyMat,
+            256
+        );
+        const hashHex = Array.from(new Uint8Array(derived)).map(b => b.toString(16).padStart(2, '0')).join('');
+        return `pbkdf2$${saltHex}$${hashHex}`;
+    }
+    return str;
+}
+
+async function verifySuitePin(plain, stored) {
+    const str = String(plain || '').trim();
+    const s = String(stored || '').trim();
+    if (!s) return true;
+    if (s.startsWith('pbkdf2$')) {
+        const parts = s.split('$');
+        if (parts.length !== 3) return false;
+        const recomputed = await hashSuitePin(str, parts[1]);
+        return recomputed === s;
+    }
+    return str === s;
+}
+
+
 function normalizeSuiteUserSlug(str) {
     return String(str || '')
         .trim()
@@ -119,12 +154,13 @@ function getSuiteAdminPin() {
     return (typeof st.adminPin === 'string' ? st.adminPin : '') || localStorage.getItem(SUITE_ADMIN_PIN_KEY) || '';
 }
 
-function setSuiteAdminPin() {
+async function setSuiteAdminPin() {
     const currentPin = getSuiteAdminPin();
     if (currentPin) {
         const check = prompt('Introduce el PIN actual de administrador:');
         if (check === null) return;
-        if (check !== currentPin) {
+        const ok = await verifySuitePin(check, currentPin);
+        if (!ok) {
             if (typeof showToast === 'function') showToast('PIN actual incorrecto');
             return;
         }
@@ -133,12 +169,12 @@ function setSuiteAdminPin() {
     if (next === null) return;
     const clean = next.trim();
     const st = getSuitePermissionsState();
-    st.adminPin = clean;
+    st.adminPin = clean ? await hashSuitePin(clean) : '';
     st.updatedAt = new Date().toISOString();
     saveSuitePermissionsLocal(st);
     suiteAdminPinUnlocked = true;
     if (typeof showToast === 'function') {
-        showToast(clean ? 'PIN de administrador actualizado (pulsa Guardar y sincronizar)' : 'PIN de administrador desactivado (pulsa Guardar y sincronizar)');
+        showToast(clean ? 'PIN de administrador cifrado y actualizado (pulsa Guardar y sincronizar)' : 'PIN de administrador desactivado (pulsa Guardar y sincronizar)');
     }
 }
 
@@ -196,7 +232,7 @@ function syncActiveUserToSubmodules(user) {
     } catch (e) {}
 }
 
-function setActiveSuiteUser(userId, silent = false) {
+async function setActiveSuiteUser(userId, silent = false) {
     const st = getSuitePermissionsState();
     const targetUser = st.users.find(u => u.id === userId);
     if (!targetUser) return;
@@ -206,13 +242,23 @@ function setActiveSuiteUser(userId, silent = false) {
 
     if (requiredPin && !suiteUnlockedUserIds.has(targetUser.id) && !silent) {
         const entered = prompt(`Introduce el PIN de acceso para ${targetUser.name}:`);
-        if (entered === null || entered !== requiredPin) {
-            if (entered !== null && typeof showToast === 'function') {
-                showToast('PIN incorrecto');
-            }
+        if (entered === null) {
             const sel = document.getElementById('suiteActiveUserSelect');
             if (sel) sel.value = prevId;
             return;
+        }
+        const ok = await verifySuitePin(entered, requiredPin);
+        if (!ok) {
+            if (typeof showToast === 'function') showToast('PIN incorrecto');
+            const sel = document.getElementById('suiteActiveUserSelect');
+            if (sel) sel.value = prevId;
+            return;
+        }
+        // Auto-migrar PIN antiguo en texto plano a PBKDF2
+        if (!requiredPin.startsWith('pbkdf2$')) {
+            targetUser.pin = await hashSuitePin(entered);
+            st.updatedAt = new Date().toISOString();
+            saveSuitePermissionsLocal(st);
         }
         suiteUnlockedUserIds.add(targetUser.id);
     }
@@ -305,7 +351,7 @@ async function pushSuitePermissionsToWorker() {
     }
 }
 
-function openSuitePermsAdminModal() {
+async function openSuitePermsAdminModal() {
     const user = getActiveSuiteUser();
     if (!user || !user.isAdmin) {
         if (typeof showToast === 'function') showToast('Solo el administrador puede gestionar permisos');
@@ -315,9 +361,16 @@ function openSuitePermsAdminModal() {
     if (savedPin && !suiteAdminPinUnlocked) {
         const entered = prompt('Introduce el PIN de administrador para gestionar permisos:');
         if (entered === null) return;
-        if (entered !== savedPin) {
+        const ok = await verifySuitePin(entered, savedPin);
+        if (!ok) {
             if (typeof showToast === 'function') showToast('PIN incorrecto');
             return;
+        }
+        if (!savedPin.startsWith('pbkdf2$')) {
+            const st = getSuitePermissionsState();
+            st.adminPin = await hashSuitePin(entered);
+            st.updatedAt = new Date().toISOString();
+            saveSuitePermissionsLocal(st);
         }
         suiteAdminPinUnlocked = true;
     }
@@ -355,19 +408,20 @@ function copyUserDirectLink(userName) {
     }
 }
 
-function editSuiteUserPin(userId) {
+async function editSuiteUserPin(userId) {
     const st = getSuitePermissionsState();
     const u = st.users.find(x => x.id === userId);
     if (!u) return;
-    const next = prompt(`PIN de acceso a la suite para ${u.name} (déjalo vacío para acceso libre sin PIN):`, u.pin || '');
+    const next = prompt(`Nuevo PIN de acceso a la suite para ${u.name} (déjalo vacío para acceso libre sin PIN):`, '');
     if (next === null) return;
-    u.pin = next.trim();
+    const clean = next.trim();
+    u.pin = clean ? await hashSuitePin(clean) : '';
     st.updatedAt = new Date().toISOString();
     saveSuitePermissionsLocal(st);
     renderSuitePermsAdminTable();
     renderSuiteUserSelector();
     if (typeof showToast === 'function') {
-        showToast(u.pin ? `PIN asignado a ${u.name} (pulsa Guardar y sincronizar)` : `PIN eliminado de ${u.name} (pulsa Guardar y sincronizar)`);
+        showToast(u.pin ? `PIN cifrado asignado a ${u.name} (pulsa Guardar y sincronizar)` : `PIN eliminado de ${u.name} (pulsa Guardar y sincronizar)`);
     }
 }
 
