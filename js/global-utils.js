@@ -111,10 +111,11 @@
             }
 
             const modFilter = globalSearchModuleFilter || 'ALL';
+            const canSeeMod = (mk) => (typeof isModuleAllowedForActiveUser === 'function') ? isModuleAllowedForActiveUser(mk) : true;
             const sections = [];
 
             // 1. Gestión de Proyectos e Histórico
-            if (modFilter === 'ALL' || modFilter === 'proyectos') {
+            if (canSeeMod('proyectos') && (modFilter === 'ALL' || modFilter === 'proyectos')) {
                 const allProjects = typeof getProjectsList === 'function' ? getProjectsList() : [];
                 const prjMatches = [];
                 allProjects.forEach(p => {
@@ -157,7 +158,7 @@
             }
 
             // 2. Plataformas y Notas/Operativa
-            if (modFilter === 'ALL' || modFilter === 'platforms') {
+            if (canSeeMod('platforms') && (modFilter === 'ALL' || modFilter === 'platforms')) {
                 const allPlatforms = typeof getPlatforms === 'function' ? getPlatforms() : [];
                 const platforms = allPlatforms.filter(p =>
                     [p.name, p.user, p.group, p.notes, p.url].some(v => v && String(v).toLowerCase().includes(q))
@@ -189,7 +190,7 @@
             }
 
             // 3. Contactos
-            if (modFilter === 'ALL' || modFilter === 'contacts') {
+            if (canSeeMod('contacts') && (modFilter === 'ALL' || modFilter === 'contacts')) {
                 const contacts = (typeof getContacts === 'function' ? getContacts() : []).filter(c =>
                     [c.name, c.company, c.phone, c.phone2, c.email, c.address, c.notes].some(v => v && String(v).toLowerCase().includes(q))
                 );
@@ -215,7 +216,7 @@
             }
 
             // 4. Expediciones
-            if (modFilter === 'ALL' || modFilter === 'convert') {
+            if (canSeeMod('convert') && (modFilter === 'ALL' || modFilter === 'convert')) {
                 const exps = (typeof getExpeditionHistory === 'function' ? getExpeditionHistory() : []).filter(e =>
                     [e.docNum, e.clientName, e.transport, e.bultos, e.observaciones].some(v => v && String(v).toLowerCase().includes(q))
                 );
@@ -238,7 +239,7 @@
             }
 
             // 5. Partes ArborSystems
-            if (modFilter === 'ALL' || modFilter === 'arbor') {
+            if (canSeeMod('arbor') && (modFilter === 'ALL' || modFilter === 'arbor')) {
                 const arbors = (typeof getArborPartes === 'function' ? getArborPartes() : []).filter(p =>
                     [p.numParte, p.cliente, p.equipo, p.tecnico, p.descRep].some(v => v && String(v).toLowerCase().includes(q))
                 );
@@ -261,7 +262,7 @@
             }
 
             // 6. Maquinaria y Vehículos
-            if (modFilter === 'ALL' || modFilter === 'maquinaria') {
+            if (canSeeMod('maquinaria') && (modFilter === 'ALL' || modFilter === 'maquinaria')) {
                 const maqs = (typeof getMaqCatalog === 'function' ? getMaqCatalog() : []).filter(m =>
                     [m.code, m.name, m.notes].some(v => v && String(v).toLowerCase().includes(q))
                 );
@@ -284,7 +285,7 @@
             }
 
             // 7. Control de Horas de Mantenimiento
-            if (modFilter === 'ALL' || modFilter === 'mantenimiento') {
+            if (canSeeMod('mantenimiento') && (modFilter === 'ALL' || modFilter === 'mantenimiento')) {
                 const mntState = typeof mntLoadState === 'function' ? mntLoadState() : { clients: [] };
                 const mntMatches = [];
                 (mntState.clients || []).forEach(c => {
@@ -316,7 +317,7 @@
             }
 
             // 7B. Facturas de Compra
-            if (modFilter === 'ALL' || modFilter === 'facturas_compra') {
+            if (canSeeMod('facturas_compra') && (modFilter === 'ALL' || modFilter === 'facturas_compra')) {
                 const fcs = (typeof getFacturasCompraList === 'function' ? getFacturasCompraList() : []).filter(inv =>
                     [inv.title, inv.pdfFileName, inv.notes, inv.uploadDate].some(v => v && String(v).toLowerCase().includes(q))
                 );
@@ -339,7 +340,7 @@
             }
 
             // 8. Notas y Avisos
-            if (modFilter === 'ALL' || modFilter === 'notes') {
+            if (canSeeMod('notes') && (modFilter === 'ALL' || modFilter === 'notes')) {
                 const notes = (typeof getNotes === 'function' ? getNotes() : []).filter(n =>
                     [n.title, n.content].some(v => v && String(v).toLowerCase().includes(q))
                 );

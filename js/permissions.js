@@ -231,11 +231,51 @@ async function pushSuitePermissionsToWorker() {
     }
 }
 
+const SUITE_ADMIN_PIN_KEY = 'solivent_suite_admin_pin_v1';
+let suiteAdminPinUnlocked = false;
+
+function getSuiteAdminPin() {
+    return localStorage.getItem(SUITE_ADMIN_PIN_KEY) || '';
+}
+
+function setSuiteAdminPin() {
+    const currentPin = getSuiteAdminPin();
+    if (currentPin) {
+        const check = prompt('Introduce el PIN actual de administrador:');
+        if (check === null) return;
+        if (check !== currentPin) {
+            if (typeof showToast === 'function') showToast('PIN actual incorrecto');
+            return;
+        }
+    }
+    const next = prompt('Introduce el nuevo PIN de administrador (déjalo vacío para quitarlo):', '');
+    if (next === null) return;
+    const clean = next.trim();
+    if (clean) {
+        localStorage.setItem(SUITE_ADMIN_PIN_KEY, clean);
+        suiteAdminPinUnlocked = true;
+        if (typeof showToast === 'function') showToast('PIN de administrador guardado');
+    } else {
+        localStorage.removeItem(SUITE_ADMIN_PIN_KEY);
+        if (typeof showToast === 'function') showToast('PIN de administrador desactivado');
+    }
+}
+
 function openSuitePermsAdminModal() {
     const user = getActiveSuiteUser();
     if (!user || !user.isAdmin) {
         if (typeof showToast === 'function') showToast('Solo el administrador puede gestionar permisos');
         return;
+    }
+    const savedPin = getSuiteAdminPin();
+    if (savedPin && !suiteAdminPinUnlocked) {
+        const entered = prompt('Introduce el PIN de administrador para gestionar permisos:');
+        if (entered === null) return;
+        if (entered !== savedPin) {
+            if (typeof showToast === 'function') showToast('PIN incorrecto');
+            return;
+        }
+        suiteAdminPinUnlocked = true;
     }
     const modal = document.getElementById('suitePermsAdminModal');
     if (!modal) return;

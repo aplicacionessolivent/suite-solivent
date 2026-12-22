@@ -565,7 +565,10 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs
                     customAppTitle: localStorage.getItem('solivent_custom_app_title') || '',
                     customMailTitle: localStorage.getItem('solivent_custom_mail_title') || '',
                     geminiApiKey: includeSecrets ? (localStorage.getItem('solivent_gemini_api_key') || '') : '',
-                    gmailClientId: localStorage.getItem('solivent_gmail_client_id') || '905848196987-si2ial3ojss3is4cb67uu9d15pj8a0go.apps.googleusercontent.com'
+                    gmailClientId: localStorage.getItem('solivent_gmail_client_id') || '905848196987-si2ial3ojss3is4cb67uu9d15pj8a0go.apps.googleusercontent.com',
+                    suitePermissions: (typeof getSuitePermissionsState === 'function' ? getSuitePermissionsState() : null),
+                    suiteAdminPin: localStorage.getItem('solivent_suite_admin_pin_v1') || '',
+                    planificacionState: JSON.parse(localStorage.getItem('suite_planificacion_cuadrillas_v2') || 'null')
                 }
             };
         }
@@ -1358,6 +1361,20 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs
                         }
                         if (typeof d.gmailClientId === 'string' && d.gmailClientId.trim()) {
                             localStorage.setItem('solivent_gmail_client_id', d.gmailClientId.trim());
+                        }
+                        if (d.suitePermissions && Array.isArray(d.suitePermissions.users)) {
+                            localStorage.setItem('solivent_suite_permissions_v1', JSON.stringify(d.suitePermissions));
+                            if (typeof suitePermissionsState !== 'undefined') suitePermissionsState = d.suitePermissions;
+                            if (typeof renderSuiteUserSelector === 'function') renderSuiteUserSelector();
+                        }
+                        if (typeof d.suiteAdminPin === 'string' && d.suiteAdminPin.trim()) {
+                            localStorage.setItem('solivent_suite_admin_pin_v1', d.suiteAdminPin.trim());
+                        }
+                        if (d.planificacionState && typeof d.planificacionState === 'object') {
+                            localStorage.setItem('suite_planificacion_cuadrillas_v2', JSON.stringify(d.planificacionState));
+                            if (typeof activeTabKey !== 'undefined' && activeTabKey === 'planificacion' && typeof initPlanificacionModule === 'function') {
+                                initPlanificacionModule();
+                            }
                         }
 
                         notesList = getNotes();
