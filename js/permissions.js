@@ -1,6 +1,7 @@
 // =========================================================================
 // MÓDULO: SELECTOR DE USUARIO Y PERMISOS DE MÓDULOS (SIN PIN)
 // Sincronizable con Cloudflare Worker (/permissions) + respaldo en localStorage
+// Soporta acceso directo por URL: ?user=eva, ?user=jesus, ?user=pepe, etc.
 // =========================================================================
 
 const SUITE_PERMS_STORAGE_KEY = 'solivent_suite_permissions_v1';
@@ -42,6 +43,32 @@ const DEFAULT_SUITE_PERMISSIONS = {
 };
 
 let suitePermissionsState = null;
+
+function normalizeSuiteUserSlug(str) {
+    return String(str || '')
+        .trim()
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[̀-ͯ]/g, '');
+}
+
+function getSuiteUserFromUrlParam() {
+    try {
+        const params = new URLSearchParams(window.location.search);
+        const raw = params.get('user');
+        if (!raw) return null;
+        const target = normalizeSuiteUserSlug(raw);
+        const st = getSuitePermissionsState();
+        const found = st.users.find(u =>
+            normalizeSuiteUserSlug(u.name) === target ||
+            normalizeSuiteUserSlug(u.id) === target ||
+            normalizeSuiteUserSlug(u.id) === 'u_' + target
+        );
+        return found ? found.id : null;
+    } catch (e) {
+        return null;
+    }
+}
 
 function loadSuitePermissionsLocal() {
     try {
@@ -96,19 +123,40 @@ function isModuleAllowedForActiveUser(moduleKey) {
     return Array.isArray(user.modules) && user.modules.includes(moduleKey);
 }
 
-function setActiveSuiteUser(userId) {
+function syncActiveUserToSubmodules(user) {
+    if (!user) return;
+    // Sincronizar automáticamente el usuario activo en Facturas de Compra si existe
+    try {
+        const fcSel = document.getElementById('fcActiveUserSelect');
+        if (fcSel && typeof setFcActiveUser === 'function') {
+            const targetNorm = normalizeSuiteUserSlug(user.name);
+            const matchOpt = Array.from(fcSel.options).find(opt =>
+                normalizeSuiteUserSlug(opt.textContent).includes(targetNorm)
+            );
+            if (matchOpt && fcSel.value !== matchOpt.value) {
+                fcSel.value = matchOpt.value;
+                setFcActiveUser(matchOpt.value);
+            }
+        }
+    } catch (e) {}
+}
+
+function setActiveSuiteUser(userId, silent = false) {
     const st = getSuitePermissionsState();
     if (!st.users.some(u => u.id === userId)) return;
     try { localStorage.setItem(SUITE_ACTIVE_USER_KEY, userId); } catch (e) {}
     renderSuiteUserSelector();
     if (typeof renderHomeModules === 'function') renderHomeModules();
+
+    const u = getActiveSuiteUser();
+    syncActiveUserToSubmodules(u);
+
     // Si el usuario está dentro de un módulo que ya no tiene permitido, volver al inicio
     if (typeof activeTabKey !== 'undefined' && activeTabKey !== 'home' && !isModuleAllowedForActiveUser(activeTabKey)) {
         if (typeof goToHome === 'function') goToHome();
         if (typeof showToast === 'function') showToast('Este módulo no está habilitado para este usuario');
-    } else if (typeof showToast === 'function') {
-        const u = getActiveSuiteUser();
-        if (u) showToast(`Sesión activa: ${u.name}`);
+    } else if (!silent && typeof showToast === 'function' && u) {
+        showToast(`Sesión activa: ${u.name}`);
     }
 }
 
@@ -137,6 +185,11 @@ async function syncSuitePermissionsFromWorker() {
         const remote = data && data.permissions ? data.permissions : data;
         if (remote && Array.isArray(remote.users) && remote.users.length > 0) {
             saveSuitePermissionsLocal(remote);
+            // Re-aplicar ?user= si venía en la URL tras sincronizar
+            const urlUid = getSuiteUserFromUrlParam();
+            if (urlUid) {
+                try { localStorage.setItem(SUITE_ACTIVE_USER_KEY, urlUid); } catch (e) {}
+            }
             renderSuiteUserSelector();
             if (typeof renderHomeModules === 'function') renderHomeModules();
             return true;
@@ -146,17 +199,35 @@ async function syncSuitePermissionsFromWorker() {
 }
 
 async function pushSuitePermissionsToWorker() {
-    if (!SUITE_PERMS_WORKER_URL || !navigator.onLine) return false;
+    if (!SUITE_PERMS_WORKER_URL || !navigator.onLine) return { ok: false, reason: 'offline' };
     try {
         const st = getSuitePermissionsState();
         const res = await fetch(SUITE_PERMS_WORKER_URL, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ permissions: st })
+            body: JSON.stringify({
+                baseVersion: Number(st.version) || 0,
+                permissions: st
+            })
         });
-        return res.ok;
+        if (res.status === 409) {
+            return { ok: false, reason: 'conflict' };
+        }
+        if (res.ok) {
+            try {
+                const json = await res.json();
+                if (json && json.permissions) {
+                    saveSuitePermissionsLocal(json.permissions);
+                } else if (json && json.version) {
+                    st.version = json.version;
+                    saveSuitePermissionsLocal(st);
+                }
+            } catch (e) {}
+            return { ok: true };
+        }
+        return { ok: false, reason: 'http_' + res.status };
     } catch (e) {
-        return false;
+        return { ok: false, reason: 'network' };
     }
 }
 
@@ -185,6 +256,21 @@ function getSuiteModuleShortLabel(modKey) {
     return modKey;
 }
 
+function copyUserDirectLink(userName) {
+    const url = new URL(window.location.href);
+    url.searchParams.set('user', normalizeSuiteUserSlug(userName));
+    const link = url.toString();
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(link).then(() => {
+            if (typeof showToast === 'function') showToast(`Enlace directo copiado para ${userName}`);
+        }).catch(() => {
+            prompt(`Enlace directo para ${userName}:`, link);
+        });
+    } else {
+        prompt(`Enlace directo para ${userName}:`, link);
+    }
+}
+
 function renderSuitePermsAdminTable() {
     const tbody = document.getElementById('suitePermsTableBody');
     const thead = document.getElementById('suitePermsTableHead');
@@ -204,8 +290,11 @@ function renderSuitePermsAdminTable() {
         const isOnlyAdmin = u.isAdmin && st.users.filter(x => x.isAdmin).length <= 1;
         return `
             <tr class="border-b border-gray-100 dark:border-gray-700 hover:bg-gray-50/70 dark:hover:bg-gray-700/30">
-                <td class="py-2 px-2.5 font-bold text-gray-900 dark:text-white sticky left-0 bg-white dark:bg-gray-800 z-10">
+                <td class="py-2 px-2.5 font-bold text-gray-900 dark:text-white sticky left-0 bg-white dark:bg-gray-800 z-10 whitespace-nowrap">
                     ${escapeHtml(u.name)}
+                    <button type="button" onclick="copyUserDirectLink('${escapeJs(u.name)}')" class="ml-1 text-gray-400 hover:text-brand-600" title="Copiar enlace directo (?user=${escapeHtml(normalizeSuiteUserSlug(u.name))})">
+                        <i class="fa-solid fa-link text-[10px]"></i>
+                    </button>
                 </td>
                 <td class="py-2 px-2 text-center">
                     <input type="checkbox" ${u.isAdmin ? 'checked' : ''} ${isOnlyAdmin ? 'disabled' : ''} onchange="toggleSuiteUserAdmin('${escapeJs(u.id)}', this.checked)" class="w-4 h-4 rounded text-indigo-600 cursor-pointer disabled:opacity-40">
@@ -258,7 +347,7 @@ function addSuiteUserPerm(e) {
     const name = (inp?.value || '').trim();
     if (!name) return;
     const st = getSuitePermissionsState();
-    if (st.users.some(u => u.name.toLowerCase() === name.toLowerCase())) {
+    if (st.users.some(u => normalizeSuiteUserSlug(u.name) === normalizeSuiteUserSlug(name))) {
         if (typeof showToast === 'function') showToast('Ese usuario ya existe');
         return;
     }
@@ -295,21 +384,29 @@ async function saveAndSyncSuitePermissions() {
     saveSuitePermissionsLocal(st);
     const statusEl = document.getElementById('suitePermsSyncStatus');
     if (statusEl) statusEl.textContent = 'Guardando...';
-    const synced = await pushSuitePermissionsToWorker();
+    const result = await pushSuitePermissionsToWorker();
     if (statusEl) {
-        statusEl.textContent = synced
-            ? '✓ Guardado en este equipo y sincronizado con Cloudflare Worker'
-            : '✓ Guardado localmente (endpoint /permissions del Worker aún no disponible)';
+        if (result.ok) {
+            statusEl.textContent = `✓ Guardado y sincronizado con Cloudflare Worker (v${getSuitePermissionsState().version || 1})`;
+        } else if (result.reason === 'conflict') {
+            statusEl.textContent = '⚠ Conflicto: otro equipo guardó cambios más recientes. Recarga la página.';
+        } else {
+            statusEl.textContent = '✓ Guardado localmente (sin conexión al Worker en este momento)';
+        }
     }
     if (typeof renderHomeModules === 'function') renderHomeModules();
     renderSuiteUserSelector();
     if (typeof showToast === 'function') {
-        showToast(synced ? 'Permisos guardados y sincronizados' : 'Permisos guardados en local');
+        showToast(result.ok ? 'Permisos guardados y sincronizados' : (result.reason === 'conflict' ? 'Conflicto de versiones' : 'Permisos guardados en local'));
     }
 }
 
 document.addEventListener('DOMContentLoaded', () => {
     suitePermissionsState = loadSuitePermissionsLocal();
+    const urlUid = getSuiteUserFromUrlParam();
+    if (urlUid) {
+        try { localStorage.setItem(SUITE_ACTIVE_USER_KEY, urlUid); } catch (e) {}
+    }
     renderSuiteUserSelector();
     syncSuitePermissionsFromWorker();
 });
