@@ -1,11 +1,12 @@
 // =========================================================================
-// MÓDULO: SELECTOR DE USUARIO Y PERMISOS DE MÓDULOS (SIN PIN)
-// Sincronizable con Cloudflare Worker (/permissions) + respaldo en localStorage
-// Soporta acceso directo por URL: ?user=eva, ?user=jesus, ?user=pepe, etc.
+// MÓDULO: ACCESO GLOBAL, SELECTOR DE USUARIO Y PERMISOS DE MÓDULOS
+// Sincronizado con Cloudflare Worker (/permissions) + respaldo en localStorage
+// Soporta PIN opcional por usuario, PIN de administrador y enlaces ?user=nombre
 // =========================================================================
 
 const SUITE_PERMS_STORAGE_KEY = 'solivent_suite_permissions_v1';
 const SUITE_ACTIVE_USER_KEY = 'solivent_suite_active_user_v1';
+const SUITE_ADMIN_PIN_KEY = 'solivent_suite_admin_pin_v1';
 const SUITE_PERMS_WORKER_URL = 'https://noisy-frog-ac9a.aplicacionessolivent.workers.dev/permissions';
 
 const ALL_SUITE_MODULE_KEYS = [
@@ -30,26 +31,29 @@ const SUITE_MODULES_NON_MAIL = ALL_SUITE_MODULE_KEYS.filter(k => k !== 'mail');
 const DEFAULT_SUITE_PERMISSIONS = {
     version: 1,
     updatedAt: new Date().toISOString(),
+    adminPin: '',
     users: [
-        { id: 'u_pepe',   name: 'Pepe',   isAdmin: true,  modules: [...ALL_SUITE_MODULE_KEYS] },
-        { id: 'u_eva',    name: 'Eva',    isAdmin: false, modules: [...SUITE_MODULES_NON_MAIL] },
-        { id: 'u_jesus',  name: 'Jesús',  isAdmin: false, modules: [...SUITE_MODULES_NON_MAIL] },
-        { id: 'u_toni',   name: 'Toni',   isAdmin: false, modules: [...SUITE_MODULES_NON_MAIL] },
-        { id: 'u_salud',  name: 'Salud',  isAdmin: false, modules: [...SUITE_MODULES_NON_MAIL] },
-        { id: 'u_jaume',  name: 'Jaume',  isAdmin: false, modules: [...SUITE_MODULES_NON_MAIL] },
-        { id: 'u_merche', name: 'Merche', isAdmin: false, modules: [...SUITE_MODULES_NON_MAIL] },
-        { id: 'u_alicia', name: 'Alicia', isAdmin: false, modules: [...SUITE_MODULES_NON_MAIL] }
+        { id: 'u_pepe',   name: 'Pepe',   isAdmin: true,  pin: '', modules: [...ALL_SUITE_MODULE_KEYS] },
+        { id: 'u_eva',    name: 'Eva',    isAdmin: false, pin: '', modules: [...SUITE_MODULES_NON_MAIL] },
+        { id: 'u_jesus',  name: 'Jesús',  isAdmin: false, pin: '', modules: [...SUITE_MODULES_NON_MAIL] },
+        { id: 'u_toni',   name: 'Toni',   isAdmin: false, pin: '', modules: [...SUITE_MODULES_NON_MAIL] },
+        { id: 'u_salud',  name: 'Salud',  isAdmin: false, pin: '', modules: [...SUITE_MODULES_NON_MAIL] },
+        { id: 'u_jaume',  name: 'Jaume',  isAdmin: false, pin: '', modules: [...SUITE_MODULES_NON_MAIL] },
+        { id: 'u_merche', name: 'Merche', isAdmin: false, pin: '', modules: [...SUITE_MODULES_NON_MAIL] },
+        { id: 'u_alicia', name: 'Alicia', isAdmin: false, pin: '', modules: [...SUITE_MODULES_NON_MAIL] }
     ]
 };
 
 let suitePermissionsState = null;
+let suiteAdminPinUnlocked = false;
+let suiteUnlockedUserIds = new Set();
 
 function normalizeSuiteUserSlug(str) {
     return String(str || '')
         .trim()
         .toLowerCase()
         .normalize('NFD')
-        .replace(/[̀-ͯ]/g, '');
+        .replace(/[\u0300-\u036f]/g, '');
 }
 
 function getSuiteUserFromUrlParam() {
@@ -76,11 +80,16 @@ function loadSuitePermissionsLocal() {
         if (raw) {
             const parsed = JSON.parse(raw);
             if (parsed && Array.isArray(parsed.users) && parsed.users.length > 0) {
+                parsed.users = parsed.users.map(u => ({ ...u, pin: typeof u.pin === 'string' ? u.pin : '' }));
+                if (typeof parsed.adminPin !== 'string') {
+                    parsed.adminPin = localStorage.getItem(SUITE_ADMIN_PIN_KEY) || '';
+                }
                 return parsed;
             }
         }
     } catch (e) {}
     const defCopy = JSON.parse(JSON.stringify(DEFAULT_SUITE_PERMISSIONS));
+    defCopy.adminPin = localStorage.getItem(SUITE_ADMIN_PIN_KEY) || '';
     try {
         localStorage.setItem(SUITE_PERMS_STORAGE_KEY, JSON.stringify(defCopy));
     } catch (e) {}
@@ -98,7 +107,39 @@ function saveSuitePermissionsLocal(stateObj) {
     suitePermissionsState = stateObj;
     try {
         localStorage.setItem(SUITE_PERMS_STORAGE_KEY, JSON.stringify(stateObj));
+        if (typeof stateObj.adminPin === 'string') {
+            if (stateObj.adminPin) localStorage.setItem(SUITE_ADMIN_PIN_KEY, stateObj.adminPin);
+            else localStorage.removeItem(SUITE_ADMIN_PIN_KEY);
+        }
     } catch (e) {}
+}
+
+function getSuiteAdminPin() {
+    const st = getSuitePermissionsState();
+    return (typeof st.adminPin === 'string' ? st.adminPin : '') || localStorage.getItem(SUITE_ADMIN_PIN_KEY) || '';
+}
+
+function setSuiteAdminPin() {
+    const currentPin = getSuiteAdminPin();
+    if (currentPin) {
+        const check = prompt('Introduce el PIN actual de administrador:');
+        if (check === null) return;
+        if (check !== currentPin) {
+            if (typeof showToast === 'function') showToast('PIN actual incorrecto');
+            return;
+        }
+    }
+    const next = prompt('Introduce el nuevo PIN de administrador (déjalo vacío para quitarlo):', '');
+    if (next === null) return;
+    const clean = next.trim();
+    const st = getSuitePermissionsState();
+    st.adminPin = clean;
+    st.updatedAt = new Date().toISOString();
+    saveSuitePermissionsLocal(st);
+    suiteAdminPinUnlocked = true;
+    if (typeof showToast === 'function') {
+        showToast(clean ? 'PIN de administrador actualizado (pulsa Guardar y sincronizar)' : 'PIN de administrador desactivado (pulsa Guardar y sincronizar)');
+    }
 }
 
 function getActiveSuiteUserId() {
@@ -125,17 +166,31 @@ function isModuleAllowedForActiveUser(moduleKey) {
 
 function syncActiveUserToSubmodules(user) {
     if (!user) return;
-    // Sincronizar automáticamente el usuario activo en Facturas de Compra si existe
+    const targetNorm = normalizeSuiteUserSlug(user.name);
+
+    // 1. Sincronizar automáticamente con Facturas de Compra
     try {
-        const fcSel = document.getElementById('fcActiveUserSelect');
-        if (fcSel && typeof setFcActiveUser === 'function') {
-            const targetNorm = normalizeSuiteUserSlug(user.name);
-            const matchOpt = Array.from(fcSel.options).find(opt =>
-                normalizeSuiteUserSlug(opt.textContent).includes(targetNorm)
-            );
-            if (matchOpt && fcSel.value !== matchOpt.value) {
-                fcSel.value = matchOpt.value;
-                setFcActiveUser(matchOpt.value);
+        if (typeof getFcUsersList === 'function' && typeof setFcActiveUser === 'function') {
+            const fcUsers = getFcUsersList();
+            const match = fcUsers.find(fu => normalizeSuiteUserSlug(fu.name) === targetNorm || normalizeSuiteUserSlug(fu.name).includes(targetNorm));
+            if (match) {
+                const fcSel = document.getElementById('fcActiveUserSelect');
+                if (fcSel) fcSel.value = match.id;
+                setFcActiveUser(match.id);
+            }
+        }
+    } catch (e) {}
+
+    // 2. Sincronizar automáticamente con Gestión de Proyectos (sin pedir login individual)
+    try {
+        if (typeof setCurrentPrjSession === 'function') {
+            setCurrentPrjSession({
+                id: 'suite_' + user.id,
+                name: user.name,
+                role: user.isAdmin ? 'Administrador' : 'Técnico'
+            });
+            if (typeof renderPrjAuthState === 'function') {
+                renderPrjAuthState();
             }
         }
     } catch (e) {}
@@ -143,20 +198,36 @@ function syncActiveUserToSubmodules(user) {
 
 function setActiveSuiteUser(userId, silent = false) {
     const st = getSuitePermissionsState();
-    if (!st.users.some(u => u.id === userId)) return;
+    const targetUser = st.users.find(u => u.id === userId);
+    if (!targetUser) return;
+
+    const prevId = getActiveSuiteUserId();
+    const requiredPin = (targetUser.pin || '').trim();
+
+    if (requiredPin && !suiteUnlockedUserIds.has(targetUser.id) && !silent) {
+        const entered = prompt(`Introduce el PIN de acceso para ${targetUser.name}:`);
+        if (entered === null || entered !== requiredPin) {
+            if (entered !== null && typeof showToast === 'function') {
+                showToast('PIN incorrecto');
+            }
+            const sel = document.getElementById('suiteActiveUserSelect');
+            if (sel) sel.value = prevId;
+            return;
+        }
+        suiteUnlockedUserIds.add(targetUser.id);
+    }
+
     try { localStorage.setItem(SUITE_ACTIVE_USER_KEY, userId); } catch (e) {}
     renderSuiteUserSelector();
     if (typeof renderHomeModules === 'function') renderHomeModules();
 
-    const u = getActiveSuiteUser();
-    syncActiveUserToSubmodules(u);
+    syncActiveUserToSubmodules(targetUser);
 
-    // Si el usuario está dentro de un módulo que ya no tiene permitido, volver al inicio
     if (typeof activeTabKey !== 'undefined' && activeTabKey !== 'home' && !isModuleAllowedForActiveUser(activeTabKey)) {
         if (typeof goToHome === 'function') goToHome();
         if (typeof showToast === 'function') showToast('Este módulo no está habilitado para este usuario');
-    } else if (!silent && typeof showToast === 'function' && u) {
-        showToast(`Sesión activa: ${u.name}`);
+    } else if (!silent && typeof showToast === 'function') {
+        showToast(`Sesión activa: ${targetUser.name}`);
     }
 }
 
@@ -167,7 +238,8 @@ function renderSuiteUserSelector() {
     const st = getSuitePermissionsState();
     const activeId = getActiveSuiteUserId();
     sel.innerHTML = st.users.map(u => {
-        const label = u.isAdmin ? `${u.name} (Admin)` : u.name;
+        const lockIcon = (u.pin && u.pin.trim()) ? ' 🔒' : '';
+        const label = u.isAdmin ? `${u.name} (Admin)${lockIcon}` : `${u.name}${lockIcon}`;
         return `<option value="${escapeHtml(u.id)}" ${u.id === activeId ? 'selected' : ''}>${escapeHtml(label)}</option>`;
     }).join('');
     const current = st.users.find(u => u.id === activeId);
@@ -184,13 +256,15 @@ async function syncSuitePermissionsFromWorker() {
         const data = await res.json();
         const remote = data && data.permissions ? data.permissions : data;
         if (remote && Array.isArray(remote.users) && remote.users.length > 0) {
+            remote.users = remote.users.map(u => ({ ...u, pin: typeof u.pin === 'string' ? u.pin : '' }));
+            if (typeof remote.adminPin !== 'string') remote.adminPin = getSuiteAdminPin();
             saveSuitePermissionsLocal(remote);
-            // Re-aplicar ?user= si venía en la URL tras sincronizar
             const urlUid = getSuiteUserFromUrlParam();
             if (urlUid) {
                 try { localStorage.setItem(SUITE_ACTIVE_USER_KEY, urlUid); } catch (e) {}
             }
             renderSuiteUserSelector();
+            syncActiveUserToSubmodules(getActiveSuiteUser());
             if (typeof renderHomeModules === 'function') renderHomeModules();
             return true;
         }
@@ -228,36 +302,6 @@ async function pushSuitePermissionsToWorker() {
         return { ok: false, reason: 'http_' + res.status };
     } catch (e) {
         return { ok: false, reason: 'network' };
-    }
-}
-
-const SUITE_ADMIN_PIN_KEY = 'solivent_suite_admin_pin_v1';
-let suiteAdminPinUnlocked = false;
-
-function getSuiteAdminPin() {
-    return localStorage.getItem(SUITE_ADMIN_PIN_KEY) || '';
-}
-
-function setSuiteAdminPin() {
-    const currentPin = getSuiteAdminPin();
-    if (currentPin) {
-        const check = prompt('Introduce el PIN actual de administrador:');
-        if (check === null) return;
-        if (check !== currentPin) {
-            if (typeof showToast === 'function') showToast('PIN actual incorrecto');
-            return;
-        }
-    }
-    const next = prompt('Introduce el nuevo PIN de administrador (déjalo vacío para quitarlo):', '');
-    if (next === null) return;
-    const clean = next.trim();
-    if (clean) {
-        localStorage.setItem(SUITE_ADMIN_PIN_KEY, clean);
-        suiteAdminPinUnlocked = true;
-        if (typeof showToast === 'function') showToast('PIN de administrador guardado');
-    } else {
-        localStorage.removeItem(SUITE_ADMIN_PIN_KEY);
-        if (typeof showToast === 'function') showToast('PIN de administrador desactivado');
     }
 }
 
@@ -311,6 +355,22 @@ function copyUserDirectLink(userName) {
     }
 }
 
+function editSuiteUserPin(userId) {
+    const st = getSuitePermissionsState();
+    const u = st.users.find(x => x.id === userId);
+    if (!u) return;
+    const next = prompt(`PIN de acceso a la suite para ${u.name} (déjalo vacío para acceso libre sin PIN):`, u.pin || '');
+    if (next === null) return;
+    u.pin = next.trim();
+    st.updatedAt = new Date().toISOString();
+    saveSuitePermissionsLocal(st);
+    renderSuitePermsAdminTable();
+    renderSuiteUserSelector();
+    if (typeof showToast === 'function') {
+        showToast(u.pin ? `PIN asignado a ${u.name} (pulsa Guardar y sincronizar)` : `PIN eliminado de ${u.name} (pulsa Guardar y sincronizar)`);
+    }
+}
+
 function renderSuitePermsAdminTable() {
     const tbody = document.getElementById('suitePermsTableBody');
     const thead = document.getElementById('suitePermsTableHead');
@@ -320,6 +380,7 @@ function renderSuitePermsAdminTable() {
     thead.innerHTML = `
         <tr class="bg-gray-100 dark:bg-gray-700/70 text-[10px] uppercase text-gray-600 dark:text-gray-300">
             <th class="py-2 px-2.5 text-left sticky left-0 bg-gray-100 dark:bg-gray-700 z-10 min-w-[120px]">Usuario</th>
+            <th class="py-2 px-2 text-center" title="PIN de entrada opcional">PIN</th>
             <th class="py-2 px-2 text-center" title="Administrador">Admin</th>
             ${ALL_SUITE_MODULE_KEYS.map(k => `<th class="py-2 px-1.5 text-center whitespace-nowrap" title="${escapeHtml(getSuiteModuleShortLabel(k))}">${escapeHtml(getSuiteModuleShortLabel(k).split(' ')[0])}</th>`).join('')}
             <th class="py-2 px-2 text-center">Acción</th>
@@ -328,12 +389,18 @@ function renderSuitePermsAdminTable() {
 
     tbody.innerHTML = st.users.map(u => {
         const isOnlyAdmin = u.isAdmin && st.users.filter(x => x.isAdmin).length <= 1;
+        const hasPin = Boolean(u.pin && u.pin.trim());
         return `
             <tr class="border-b border-gray-100 dark:border-gray-700 hover:bg-gray-50/70 dark:hover:bg-gray-700/30">
                 <td class="py-2 px-2.5 font-bold text-gray-900 dark:text-white sticky left-0 bg-white dark:bg-gray-800 z-10 whitespace-nowrap">
                     ${escapeHtml(u.name)}
                     <button type="button" onclick="copyUserDirectLink('${escapeJs(u.name)}')" class="ml-1 text-gray-400 hover:text-brand-600" title="Copiar enlace directo (?user=${escapeHtml(normalizeSuiteUserSlug(u.name))})">
                         <i class="fa-solid fa-link text-[10px]"></i>
+                    </button>
+                </td>
+                <td class="py-2 px-2 text-center whitespace-nowrap">
+                    <button type="button" onclick="editSuiteUserPin('${escapeJs(u.id)}')" class="px-2 py-0.5 rounded-md text-[10px] font-bold border transition ${hasPin ? 'bg-amber-50 text-amber-800 border-amber-300 dark:bg-amber-900/40 dark:text-amber-200 dark:border-amber-700' : 'bg-gray-50 text-gray-400 border-gray-200 dark:bg-gray-700 dark:border-gray-600'}" title="Asignar, cambiar o quitar PIN de acceso">
+                        <i class="fa-solid ${hasPin ? 'fa-lock' : 'fa-lock-open'} mr-0.5"></i>${hasPin ? 'Sí' : 'No'}
                     </button>
                 </td>
                 <td class="py-2 px-2 text-center">
@@ -396,6 +463,7 @@ function addSuiteUserPerm(e) {
         id: newId,
         name,
         isAdmin: false,
+        pin: '',
         modules: [...SUITE_MODULES_NON_MAIL]
     });
     st.updatedAt = new Date().toISOString();
@@ -437,7 +505,7 @@ async function saveAndSyncSuitePermissions() {
     if (typeof renderHomeModules === 'function') renderHomeModules();
     renderSuiteUserSelector();
     if (typeof showToast === 'function') {
-        showToast(result.ok ? 'Permisos guardados y sincronizados' : (result.reason === 'conflict' ? 'Conflicto de versiones' : 'Permisos guardados en local'));
+        showToast(result.ok ? 'Permisos y PINes guardados y sincronizados' : (result.reason === 'conflict' ? 'Conflicto de versiones' : 'Permisos guardados en local'));
     }
 }
 
@@ -448,5 +516,6 @@ document.addEventListener('DOMContentLoaded', () => {
         try { localStorage.setItem(SUITE_ACTIVE_USER_KEY, urlUid); } catch (e) {}
     }
     renderSuiteUserSelector();
+    syncActiveUserToSubmodules(getActiveSuiteUser());
     syncSuitePermissionsFromWorker();
 });

@@ -550,6 +550,32 @@
 
         // --- AUTENTICACIÓN Y GESTIÓN DE USUARIOS ---
         function renderPrjAuthState() {
+            // Unificación con el usuario global de la suite (sin login individual en Proyectos)
+            if (typeof getActiveSuiteUser === 'function') {
+                const suiteUser = getActiveSuiteUser();
+                if (suiteUser) {
+                    const globalSess = {
+                        id: 'suite_' + suiteUser.id,
+                        name: suiteUser.name,
+                        role: suiteUser.isAdmin ? 'Administrador' : 'Técnico'
+                    };
+                    setCurrentPrjSession(globalSess);
+                    const gate = document.getElementById('prjAuthGateContainer');
+                    const workspace = document.getElementById('prjWorkspaceContainer');
+                    const pill = document.getElementById('prjLoggedUserPill');
+                    if (gate) gate.classList.add('hidden');
+                    if (workspace) workspace.classList.remove('hidden');
+                    if (pill) pill.classList.remove('hidden');
+                    const nEl = document.getElementById('prjLoggedUserName');
+                    const rEl = document.getElementById('prjLoggedUserRole');
+                    if (nEl) nEl.innerText = globalSess.name;
+                    if (rEl) rEl.innerText = globalSess.role;
+                    const lockedEl = document.getElementById('prjNoteAuthorLocked');
+                    if (lockedEl) lockedEl.innerText = globalSess.name;
+                    renderProjectsList();
+                    return;
+                }
+            }
             const users = getPrjUsers();
             const session = getCurrentPrjSession();
             const gate = document.getElementById('prjAuthGateContainer');
