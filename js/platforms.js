@@ -1,3 +1,33 @@
+
+        const PLATFORMS_VIEW_MODE_KEY = 'solivent_platforms_view_mode_v1';
+
+        function getPlatformsViewMode() {
+            const saved = localStorage.getItem(PLATFORMS_VIEW_MODE_KEY);
+            return (saved === 'list' || saved === 'cards') ? saved : 'cards';
+        }
+
+        function setPlatformsViewMode(mode) {
+            const next = (mode === 'list') ? 'list' : 'cards';
+            localStorage.setItem(PLATFORMS_VIEW_MODE_KEY, next);
+            updatePlatformsViewModeButtons();
+            renderPlatforms();
+        }
+
+        function updatePlatformsViewModeButtons() {
+            const mode = getPlatformsViewMode();
+            const btnCards = document.getElementById('btnPlatformsViewCards');
+            const btnList = document.getElementById('btnPlatformsViewList');
+            const activeCls = 'px-2.5 py-1 rounded-md font-bold text-[11px] bg-brand-600 text-white transition flex items-center gap-1';
+            const idleCls = 'px-2.5 py-1 rounded-md font-bold text-[11px] text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition flex items-center gap-1';
+            if (btnCards) btnCards.className = (mode === 'cards') ? activeCls : idleCls;
+            if (btnList) btnList.className = (mode === 'list') ? activeCls : idleCls;
+        }
+
+        function togglePlatformCardNote(id) {
+            const el = document.getElementById('pnote_' + id);
+            if (el) el.classList.toggle('hidden');
+        }
+
 // --- MÓDULO ACCESO A PLATAFORMAS ---
         const DEFAULT_PLATFORMS = [
             {
@@ -152,6 +182,8 @@
             const platforms = getPlatforms();
             const groups = getGroups();
             const collapsedGroups = getCollapsedGroups();
+            const viewMode = getPlatformsViewMode();
+            updatePlatformsViewModeButtons();
 
             updateGroupFilterSelect(groups, groupFilter);
 
@@ -211,9 +243,9 @@
                             </div>
                         </div>
 
-                        <div class="${isCollapsed ? 'hidden' : 'grid grid-cols-1 md:grid-cols-2 gap-4 pt-1'}">
-                            ${groupItems.length > 0 ? groupItems.map(p => renderPlatformCard(p, isSearching)).join('') : `
-                                <div class="col-span-1 md:col-span-2 text-center py-6 text-gray-400 dark:text-gray-500 border border-dashed border-gray-200 dark:border-gray-700 rounded-xl text-xs">
+                        <div class="${isCollapsed ? 'hidden' : (viewMode === 'list' ? 'overflow-x-auto pt-1' : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 pt-1')}">
+                            ${groupItems.length > 0 ? (viewMode === 'list' ? renderPlatformsTable(groupItems) : groupItems.map(p => renderPlatformCard(p, isSearching)).join('')) : `
+                                <div class="${viewMode === 'list' ? '' : 'col-span-full'} text-center py-4 text-gray-400 dark:text-gray-500 border border-dashed border-gray-200 dark:border-gray-700 rounded-xl text-xs">
                                     Sin plataformas en este grupo.
                                 </div>
                             `}
@@ -222,7 +254,7 @@
                 `;
             }).join('');
 
-            if (!isSearching) initCardDragAndDrop();
+            if (!isSearching && viewMode === 'cards') initCardDragAndDrop();
         }
 
         function updateGroupFilterSelect(groups, currentVal) {
@@ -236,78 +268,114 @@
             const safeId = escapeHtml(p.id);
             const safeJsId = escapeJs(p.id);
             const safeHref = escapeHtml(sanitizeUrl(p.url));
-            const passMasked = p.pass ? '•'.repeat(Math.min(p.pass.length, 12)) : '<i>(sin contraseña)</i>';
+            const passMasked = p.pass ? '•'.repeat(Math.min(p.pass.length, 8)) : '—';
             return `
-                <div draggable="${!isSearching}" data-id="${safeId}" class="platform-card bg-gray-50/50 dark:bg-gray-700/30 p-4 md:p-5 rounded-2xl border border-gray-200 dark:border-gray-700 shadow-sm flex flex-col justify-between space-y-4 hover:border-brand-300 dark:hover:border-brand-600 transition ${!isSearching ? 'cursor-grab active:cursor-grabbing' : ''}">
-                    <div>
-                        <div class="flex justify-between items-start gap-2">
-                            <div class="flex items-center space-x-3 min-w-0 flex-1">
-                                ${!isSearching ? `<i class="fa-solid fa-grip-vertical text-gray-300 dark:text-gray-600 hover:text-gray-500 cursor-grab text-sm flex-shrink-0" title="Arrastra para reordenar"></i>` : ''}
-                                <div class="w-10 h-10 bg-brand-50 dark:bg-gray-700 text-brand-600 dark:text-brand-400 rounded-xl flex items-center justify-center font-bold text-lg shadow-inner flex-shrink-0">
-                                    <i class="fa-solid fa-globe"></i>
-                                </div>
-                                <div class="min-w-0 flex-1">
-                                    <h3 class="font-bold text-gray-900 dark:text-white text-base leading-snug truncate" title="${escapeHtml(p.name)}">${escapeHtml(p.name)}</h3>
-                                    <a href="${safeHref}" target="_blank" rel="noopener noreferrer" class="text-xs text-brand-600 dark:text-brand-400 hover:underline inline-flex items-center gap-1 max-w-full" title="${escapeHtml(p.url)}">
-                                        <span class="truncate block max-w-[180px] sm:max-w-[220px]">${escapeHtml(p.url)}</span>
-                                        <i class="fa-solid fa-arrow-up-right-from-square text-[10px] flex-shrink-0"></i>
-                                    </a>
-                                </div>
+                <div draggable="${!isSearching}" data-id="${safeId}" class="platform-card bg-gray-50/70 dark:bg-gray-700/30 p-3 rounded-xl border border-gray-200 dark:border-gray-700 shadow-2xs flex flex-col justify-between gap-2 hover:border-brand-400 dark:hover:border-brand-500 transition ${!isSearching ? 'cursor-grab active:cursor-grabbing' : ''}">
+                    <div class="flex items-start justify-between gap-1.5">
+                        <div class="flex items-center gap-2 min-w-0 flex-1">
+                            ${!isSearching ? `<i class="fa-solid fa-grip-vertical text-gray-300 dark:text-gray-600 text-[11px] flex-shrink-0" title="Arrastra para reordenar"></i>` : ''}
+                            <div class="w-7 h-7 bg-brand-50 dark:bg-gray-700 text-brand-600 dark:text-brand-400 rounded-lg flex items-center justify-center text-xs flex-shrink-0">
+                                <i class="fa-solid fa-globe"></i>
                             </div>
-                            <div class="flex items-center space-x-1 flex-shrink-0">
-                                <button type="button" onclick="editPlatform('${safeJsId}')" class="p-1.5 text-gray-400 hover:text-brand-600 rounded-lg transition" title="Editar"><i class="fa-solid fa-pen"></i></button>
-                                <button type="button" onclick="deletePlatform('${safeJsId}')" class="p-1.5 text-gray-400 hover:text-red-500 rounded-lg transition" title="Eliminar"><i class="fa-solid fa-trash-can"></i></button>
+                            <div class="min-w-0 flex-1">
+                                <h3 class="font-bold text-gray-900 dark:text-white text-xs leading-tight truncate" title="${escapeHtml(p.name)}">${escapeHtml(p.name)}</h3>
+                                <a href="${safeHref}" target="_blank" rel="noopener noreferrer" class="text-[10px] text-brand-600 dark:text-brand-400 hover:underline truncate block max-w-full" title="${escapeHtml(p.url)}">
+                                    ${escapeHtml(p.url.replace(/^https?:\/\//, ''))}
+                                </a>
                             </div>
                         </div>
-
-                        ${p.notes ? `
-                            <div class="mt-3 bg-amber-50/70 dark:bg-amber-900/20 p-2.5 rounded-xl border border-amber-200/80 dark:border-amber-800/50 text-xs text-gray-700 dark:text-gray-200 flex items-start justify-between gap-2 group/note">
-                                <div class="flex items-start gap-2 min-w-0 flex-1">
-                                    <i class="fa-regular fa-note-sticky text-amber-600 dark:text-amber-400 mt-0.5 flex-shrink-0"></i>
-                                    <p class="whitespace-pre-line break-words leading-relaxed">${escapeHtml(p.notes)}</p>
-                                </div>
-                                <button type="button" onclick="editPlatformNoteInline('${p.id}')" class="p-1 text-gray-400 hover:text-brand-600 rounded transition flex-shrink-0" title="Editar comentario operativo">
-                                    <i class="fa-solid fa-pen-to-square text-xs"></i>
-                                </button>
-                            </div>
-                        ` : `
-                            <div class="mt-3">
-                                <button type="button" onclick="editPlatformNoteInline('${p.id}')" class="w-full py-1.5 px-2.5 text-left text-[11px] text-gray-400 hover:text-brand-600 dark:hover:text-brand-400 bg-white/60 dark:bg-gray-800/60 hover:bg-white dark:hover:bg-gray-800 rounded-lg border border-dashed border-gray-200 dark:border-gray-700 transition flex items-center gap-1.5">
-                                    <i class="fa-solid fa-plus text-[10px]"></i>
-                                    <span>Añadir comentario operativo (formatos, envíos, destinos...)</span>
-                                </button>
-                            </div>
-                        `}
-
-                        <div class="mt-4 space-y-2 text-xs">
-                            <div class="flex items-center justify-between bg-white dark:bg-gray-800 p-2 rounded-lg border border-gray-200 dark:border-gray-700 gap-2">
-                                <span class="text-gray-500 dark:text-gray-400 font-medium flex-shrink-0">Usuario:</span>
-                                <div class="flex items-center space-x-2 min-w-0 justify-end">
-                                    <span class="font-mono font-semibold text-gray-800 dark:text-gray-200 truncate max-w-[140px]">${p.user ? escapeHtml(p.user) : '<i>(sin usuario)</i>'}</span>
-                                    ${p.user ? `<button type="button" onclick="copyText('${escapeJs(p.user)}', 'Usuario copiado')" class="p-1 text-gray-500 hover:text-brand-600 font-semibold text-[11px] bg-gray-50 dark:bg-gray-700 rounded border border-gray-200 dark:border-gray-600 shadow-sm flex-shrink-0" title="Copiar usuario"><i class="fa-regular fa-copy"></i> Copiar</button>` : ''}
-                                </div>
-                            </div>
-
-                            <div class="flex items-center justify-between bg-white dark:bg-gray-800 p-2 rounded-lg border border-gray-200 dark:border-gray-700 gap-2">
-                                <span class="text-gray-500 dark:text-gray-400 font-medium flex-shrink-0">Contraseña:</span>
-                                <div class="flex items-center space-x-2 min-w-0 justify-end">
-                                    <span id="pass_${safeId}" class="font-mono font-semibold text-gray-800 dark:text-gray-200 truncate max-w-[120px]">${passMasked}</span>
-                                    ${p.pass ? `
-                                        <button type="button" onclick="togglePlatformPassById('${safeJsId}')" class="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 flex-shrink-0" title="Mostrar/Ocultar"><i id="eye_${safeId}" class="fa-solid fa-eye text-xs"></i></button>
-                                        <button type="button" onclick="copyPlatformPassById('${safeJsId}')" class="p-1 text-gray-500 hover:text-brand-600 font-semibold text-[11px] bg-gray-50 dark:bg-gray-700 rounded border border-gray-200 dark:border-gray-600 shadow-sm flex-shrink-0" title="Copiar contraseña (se limpia del portapapeles a los 30s)"><i class="fa-regular fa-copy"></i> Copiar</button>
-                                    ` : ''}
-                                </div>
-                            </div>
+                        <div class="flex items-center gap-0.5 flex-shrink-0">
+                            ${p.notes ? `<button type="button" onclick="togglePlatformCardNote('${safeJsId}')" class="p-1 text-amber-500 hover:text-amber-600 rounded transition" title="Ver/ocultar nota operativa"><i class="fa-regular fa-note-sticky text-[11px]"></i></button>` : ''}
+                            <button type="button" onclick="editPlatform('${safeJsId}')" class="p-1 text-gray-400 hover:text-brand-600 rounded transition" title="Editar"><i class="fa-solid fa-pen text-[10px]"></i></button>
+                            <button type="button" onclick="deletePlatform('${safeJsId}')" class="p-1 text-gray-400 hover:text-red-500 rounded transition" title="Eliminar"><i class="fa-solid fa-trash-can text-[10px]"></i></button>
                         </div>
                     </div>
 
-                    <div class="pt-2 border-t border-gray-200 dark:border-gray-700 flex gap-2">
-                        <a href="${safeHref}" target="_blank" rel="noopener noreferrer" class="flex-1 py-2 px-3 bg-brand-600 hover:bg-brand-700 text-white font-semibold rounded-xl text-xs transition shadow flex items-center justify-center gap-1.5">
-                            <i class="fa-solid fa-arrow-up-right-from-square"></i>
-                            <span>Abrir Plataforma Web</span>
-                        </a>
+                    ${p.notes ? `
+                        <div id="pnote_${safeId}" class="hidden bg-amber-50/90 dark:bg-amber-900/25 px-2 py-1.5 rounded-lg border border-amber-200/80 dark:border-amber-800/50 text-[10px] text-gray-700 dark:text-gray-200 flex items-start justify-between gap-1.5">
+                            <p class="whitespace-pre-line break-words leading-snug flex-1">${escapeHtml(p.notes)}</p>
+                            <button type="button" onclick="editPlatformNoteInline('${safeJsId}')" class="text-gray-400 hover:text-brand-600 flex-shrink-0" title="Editar nota"><i class="fa-solid fa-pen text-[9px]"></i></button>
+                        </div>
+                    ` : ''}
+
+                    <div class="space-y-1 text-[11px]">
+                        <div class="flex items-center justify-between bg-white dark:bg-gray-800 px-2 py-1 rounded-md border border-gray-200 dark:border-gray-700 gap-1">
+                            <span class="font-mono text-gray-700 dark:text-gray-200 truncate" title="${escapeHtml(p.user || '')}">${p.user ? escapeHtml(p.user) : '<span class="text-gray-400 italic">sin usuario</span>'}</span>
+                            ${p.user ? `<button type="button" onclick="copyText('${escapeJs(p.user)}', 'Usuario copiado')" class="text-gray-400 hover:text-brand-600 flex-shrink-0 px-0.5" title="Copiar usuario"><i class="fa-regular fa-copy text-[11px]"></i></button>` : ''}
+                        </div>
+                        <div class="flex items-center justify-between bg-white dark:bg-gray-800 px-2 py-1 rounded-md border border-gray-200 dark:border-gray-700 gap-1">
+                            <span id="pass_${safeId}" class="font-mono text-gray-700 dark:text-gray-200 truncate">${passMasked}</span>
+                            ${p.pass ? `
+                                <div class="flex items-center gap-1 flex-shrink-0">
+                                    <button type="button" onclick="togglePlatformPassById('${safeJsId}')" class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200" title="Mostrar/Ocultar"><i id="eye_${safeId}" class="fa-solid fa-eye text-[11px]"></i></button>
+                                    <button type="button" onclick="copyPlatformPassById('${safeJsId}')" class="text-gray-400 hover:text-brand-600" title="Copiar contraseña (se limpia a los 30s)"><i class="fa-regular fa-copy text-[11px]"></i></button>
+                                </div>
+                            ` : ''}
+                        </div>
                     </div>
+
+                    <a href="${safeHref}" target="_blank" rel="noopener noreferrer" class="w-full py-1.5 px-2 bg-brand-600 hover:bg-brand-700 text-white font-semibold rounded-lg text-[11px] transition flex items-center justify-center gap-1">
+                        <i class="fa-solid fa-arrow-up-right-from-square text-[9px]"></i>
+                        <span>Abrir</span>
+                    </a>
                 </div>
+            `;
+        }
+
+        function renderPlatformsTable(items) {
+            return `
+                <table class="w-full text-left border-collapse text-xs">
+                    <thead class="bg-gray-50 dark:bg-gray-700/50 text-[10px] uppercase text-gray-500 dark:text-gray-400 border-b border-gray-200 dark:border-gray-700">
+                        <tr>
+                            <th class="py-2 px-2.5">Plataforma</th>
+                            <th class="py-2 px-2">Usuario</th>
+                            <th class="py-2 px-2">Contraseña</th>
+                            <th class="py-2 px-2 text-center">Nota</th>
+                            <th class="py-2 px-2 text-right">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-gray-100 dark:divide-gray-700">
+                        ${items.map(p => {
+                            const safeId = escapeHtml(p.id);
+                            const safeJsId = escapeJs(p.id);
+                            const safeHref = escapeHtml(sanitizeUrl(p.url));
+                            const passMasked = p.pass ? '•'.repeat(Math.min(p.pass.length, 8)) : '—';
+                            return `
+                                <tr class="hover:bg-gray-50/80 dark:hover:bg-gray-700/30">
+                                    <td class="py-1.5 px-2.5">
+                                        <div class="font-bold text-gray-900 dark:text-white leading-tight">${escapeHtml(p.name)}</div>
+                                        <a href="${safeHref}" target="_blank" rel="noopener noreferrer" class="text-[10px] text-brand-600 dark:text-brand-400 hover:underline truncate block max-w-[200px]" title="${escapeHtml(p.url)}">${escapeHtml(p.url.replace(/^https?:\/\//, ''))}</a>
+                                    </td>
+                                    <td class="py-1.5 px-2">
+                                        <div class="flex items-center gap-1.5">
+                                            <span class="font-mono text-[11px] truncate max-w-[150px]" title="${escapeHtml(p.user || '')}">${p.user ? escapeHtml(p.user) : '—'}</span>
+                                            ${p.user ? `<button type="button" onclick="copyText('${escapeJs(p.user)}', 'Usuario copiado')" class="text-gray-400 hover:text-brand-600" title="Copiar usuario"><i class="fa-regular fa-copy text-[11px]"></i></button>` : ''}
+                                        </div>
+                                    </td>
+                                    <td class="py-1.5 px-2">
+                                        <div class="flex items-center gap-1.5">
+                                            <span id="pass_${safeId}" class="font-mono text-[11px]">${passMasked}</span>
+                                            ${p.pass ? `
+                                                <button type="button" onclick="togglePlatformPassById('${safeJsId}')" class="text-gray-400 hover:text-gray-600" title="Mostrar/Ocultar"><i id="eye_${safeId}" class="fa-solid fa-eye text-[11px]"></i></button>
+                                                <button type="button" onclick="copyPlatformPassById('${safeJsId}')" class="text-gray-400 hover:text-brand-600" title="Copiar contraseña"><i class="fa-regular fa-copy text-[11px]"></i></button>
+                                            ` : ''}
+                                        </div>
+                                    </td>
+                                    <td class="py-1.5 px-2 text-center">
+                                        ${p.notes
+                                            ? `<button type="button" onclick="editPlatformNoteInline('${safeJsId}')" class="text-amber-500 hover:text-amber-600" title="${escapeHtml(p.notes)}"><i class="fa-regular fa-note-sticky"></i></button>`
+                                            : `<button type="button" onclick="editPlatformNoteInline('${safeJsId}')" class="text-gray-300 hover:text-brand-600" title="Añadir nota"><i class="fa-solid fa-plus text-[10px]"></i></button>`}
+                                    </td>
+                                    <td class="py-1.5 px-2 text-right whitespace-nowrap">
+                                        <a href="${safeHref}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center justify-center px-2 py-1 bg-brand-600 hover:bg-brand-700 text-white rounded-md text-[10px] font-bold mr-1" title="Abrir web"><i class="fa-solid fa-arrow-up-right-from-square"></i></a>
+                                        <button type="button" onclick="editPlatform('${safeJsId}')" class="p-1 text-gray-400 hover:text-brand-600" title="Editar"><i class="fa-solid fa-pen text-[10px]"></i></button>
+                                        <button type="button" onclick="deletePlatform('${safeJsId}')" class="p-1 text-gray-400 hover:text-red-500" title="Eliminar"><i class="fa-solid fa-trash-can text-[10px]"></i></button>
+                                    </td>
+                                </tr>
+                            `;
+                        }).join('')}
+                    </tbody>
+                </table>
             `;
         }
 
