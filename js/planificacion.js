@@ -280,6 +280,7 @@
                     personal,
                     requisitos: Array.isArray(parsed.requisitos) ? parsed.requisitos : [...DEFAULT_REQUISITOS],
                     vehiculos: Array.isArray(parsed.vehiculos) ? parsed.vehiculos : [...DEFAULT_VEHICULOS],
+                    vehiculoCapacidades: (parsed.vehiculoCapacidades && typeof parsed.vehiculoCapacidades === 'object') ? parsed.vehiculoCapacidades : {},
                     imprevistos: Array.isArray(parsed.imprevistos) ? parsed.imprevistos : [...DEFAULT_IMPREVISTOS],
                     asignaciones: Array.isArray(parsed.asignaciones) ? parsed.asignaciones : [],
                     historialImprevistos: Array.isArray(parsed.historialImprevistos) ? parsed.historialImprevistos : []
@@ -302,6 +303,7 @@
             personal: JSON.parse(JSON.stringify(DEFAULT_PERSONAL)),
             requisitos: [...DEFAULT_REQUISITOS],
             vehiculos: [...DEFAULT_VEHICULOS],
+            vehiculoCapacidades: {},
             imprevistos: JSON.parse(JSON.stringify(DEFAULT_IMPREVISTOS)),
             asignaciones: [],
             historialImprevistos: []
@@ -799,14 +801,14 @@
             }
         });
 
-        if (asig.turno === 'manana') {
+        if (asig.turno === 'manana' || asig.turno === 'tarde') {
             const prevDay = addDays(asig.fecha, -1);
             const workedNightPrev = state.asignaciones.filter(a => a.id !== asig.id && a.fecha === prevDay && a.turno === 'noche');
             if (workedNightPrev.length) {
                 const nightIds = new Set(workedNightPrev.flatMap(a => a.operariosIds || []));
                 assignedPeople.forEach(p => {
                     if (nightIds.has(p.id)) {
-                        alerts.push(`Descanso post-nocturno: ${p.nombre} tiene turno de NOCHE el día anterior (${formatShortES(prevDay)}).`);
+                        alerts.push(`Descanso post-nocturno (12h): ${p.nombre} tiene turno de NOCHE el día anterior (${formatShortES(prevDay)}) y no debería entrar en ${asig.turno}.`);
                     }
                 });
             }
@@ -1350,7 +1352,9 @@
                     <div class="flex flex-wrap gap-2">
                         ${state.vehiculos.map((v, idx) => `
                             <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs bg-indigo-100 text-indigo-800 dark:bg-indigo-900/40 dark:text-indigo-200">
-                                ${esc(v)}
+                                <span>${esc(v)}</span>
+                                ${getVehiculoCaps(v).length ? `<span class="text-[10px] opacity-75">(${esc(getVehiculoCaps(v).join(', '))})</span>` : ''}
+                                <button type="button" onclick="planEditVehiculoCaps('${esc(v)}')" class="hover:text-emerald-600 font-bold" title="Editar etiquetas / capacidades de este vehículo"><i class="fa-solid fa-tag text-[10px]"></i></button>
                                 <button type="button" onclick="planRemoveVehiculo(${idx})" class="hover:text-red-600 font-bold">&times;</button>
                             </span>
                         `).join('')}
@@ -1541,12 +1545,22 @@
                                 <input id="planAsigMax" type="number" min="1" value="${data.maxOp ?? 6}" class="w-1/2 px-3 py-1.5 rounded-lg border border-gray-300 dark:border-gray-600 dark:bg-gray-900" placeholder="Máx">
                             </div>
                         </div>
-                        <div>
-                            <label class="block text-xs font-semibold mb-1">Vehículo</label>
-                            <select id="planAsigVeh" class="w-full px-3 py-1.5 rounded-lg border border-gray-300 dark:border-gray-600 dark:bg-gray-900">
-                                <option value="">— Sin vehículo —</option>
+                        <div class="space-y-1.5">
+                            <div class="flex items-center justify-between gap-2">
+                                <label class="block text-xs font-semibold">Vehículo</label>
+                                <label class="inline-flex items-center gap-1 text-[11px] font-semibold text-gray-600 dark:text-gray-300 cursor-pointer select-none">
+                                    <input id="planAsigVehFijo" type="checkbox" ${data.vehiculoFijo ? 'checked' : ''} class="rounded text-indigo-600">
+                                    🔒 Fijar vehículo
+                                </label>
+                            </div>
+                            <select id="planAsigVeh" ${data.noRequiereVehiculo ? 'disabled' : ''} class="w-full px-3 py-1.5 rounded-lg border border-gray-300 dark:border-gray-600 dark:bg-gray-900 disabled:opacity-40">
+                                <option value="">— Automático (optimizador) —</option>
                                 ${state.vehiculos.map(v => `<option value="${esc(v)}" ${data.vehiculo === v ? 'selected' : ''}>${esc(v)}</option>`).join('')}
                             </select>
+                            <label class="inline-flex items-center gap-1.5 text-[11px] text-gray-600 dark:text-gray-300 cursor-pointer select-none">
+                                <input id="planAsigNoVeh" type="checkbox" ${data.noRequiereVehiculo ? 'checked' : ''} onchange="document.getElementById('planAsigVeh').disabled = this.checked; if(this.checked) document.getElementById('planAsigVeh').value='';" class="rounded text-amber-600">
+                                No requiere vehículo (a pie / obra cercana)
+                            </label>
                         </div>
                         <div class="md:col-span-2">
                             <label class="block text-xs font-semibold mb-1">Requisitos de la tarea</label>
@@ -1563,11 +1577,17 @@
                             <label class="block text-xs font-semibold mb-1">Asignar Personal (${state.personal.length})</label>
                             <div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5 max-h-44 overflow-y-auto p-2 border border-gray-200 dark:border-gray-700 rounded-lg">
                                 ${state.personal.map(p => `
-                                    <label class="inline-flex items-center gap-1.5 text-xs cursor-pointer truncate" title="${esc(p.nombre)} · ${esc(p.rol)} / ${esc(p.categoria)}${p.limitaciones ? ' — ⚠ ' + esc(p.limitaciones) : ''}">
-                                        <input type="checkbox" name="planAsigOp" value="${p.id}" ${(data.operariosIds || []).includes(p.id) ? 'checked' : ''} class="rounded">
-                                        <span class="truncate">${esc(p.nombre)}</span>
-                                        ${p.limitaciones ? '<span class="text-amber-500">⚠</span>' : ''}
-                                    </label>
+                                    <div class="inline-flex items-center gap-1 text-xs truncate" title="${esc(p.nombre)} · ${esc(p.rol)} / ${esc(p.categoria)}${p.limitaciones ? ' — ⚠ ' + esc(p.limitaciones) : ''}">
+                                        <label class="inline-flex items-center gap-1.5 cursor-pointer truncate flex-1">
+                                            <input type="checkbox" name="planAsigOp" value="${p.id}" ${(data.operariosIds || []).includes(p.id) ? 'checked' : ''} class="rounded">
+                                            <span class="truncate">${esc(p.nombre)}</span>
+                                            ${p.limitaciones ? '<span class="text-amber-500">⚠</span>' : ''}
+                                        </label>
+                                        <label class="cursor-pointer flex-shrink-0 text-[10px]" title="Fijar operario 🔒 (la optimización no lo moverá)">
+                                            <input type="checkbox" name="planAsigOpFijo" value="${p.id}" ${(data.operariosFijosIds || []).includes(p.id) ? 'checked' : ''} class="sr-only peer">
+                                            <span class="px-1 py-0.5 rounded bg-gray-100 dark:bg-gray-700 text-gray-400 peer-checked:bg-indigo-600 peer-checked:text-white transition">🔒</span>
+                                        </label>
+                                    </div>
                                 `).join('')}
                             </div>
                         </div>
@@ -1614,7 +1634,7 @@
 
                     <div class="flex items-center justify-between pt-2 border-t border-gray-100 dark:border-gray-700">
                         <div>
-                            ${existing ? `<button type="button" onclick="planDeleteAsignacion('${existing.id}')" class="px-3 py-1.5 rounded-lg text-sm font-semibold bg-red-100 text-red-700 hover:bg-red-200">Eliminar</button>` : ''}
+                            ${existing ? `<button type="button" onclick="planDeleteAsignacion('${existing.id}')" class="px-3 py-1.5 rounded-lg text-sm font-semibold bg-red-100 text-red-700 hover:bg-red-200 mr-1.5">Eliminar</button><button type="button" onclick="planRunAutoOptimizeSingle('${existing.id}')" class="px-3 py-1.5 rounded-lg text-sm font-semibold bg-teal-600 hover:bg-teal-700 text-white" title="Completar equipo y vehículo óptimo solo para esta tarea"><i class="fa-solid fa-wand-magic-sparkles mr-1"></i>Auto-completar tarea</button>` : ''}
                         </div>
                         <div class="flex gap-2">
                             <button type="button" onclick="planCloseModal()" class="px-3 py-1.5 rounded-lg text-sm bg-gray-100 dark:bg-gray-700">Cancelar</button>
@@ -1666,9 +1686,13 @@
             ajusteNoLaborable: document.getElementById('planAsigAjusteNoLab')?.value || 'siguiente',
             minOp: Number(document.getElementById('planAsigMin').value) || 0,
             maxOp: Number(document.getElementById('planAsigMax').value) || 0,
-            vehiculo: document.getElementById('planAsigVeh').value || '',
+            responsableFijo: true,
+            vehiculo: document.getElementById('planAsigNoVeh')?.checked ? '' : (document.getElementById('planAsigVeh').value || ''),
+            vehiculoFijo: Boolean(document.getElementById('planAsigVehFijo')?.checked && !document.getElementById('planAsigNoVeh')?.checked),
+            noRequiereVehiculo: Boolean(document.getElementById('planAsigNoVeh')?.checked),
             requisitos: Array.from(document.querySelectorAll('input[name="planAsigReq"]:checked')).map(el => el.value),
             operariosIds: Array.from(document.querySelectorAll('input[name="planAsigOp"]:checked')).map(el => el.value),
+            operariosFijosIds: Array.from(document.querySelectorAll('input[name="planAsigOpFijo"]:checked')).map(el => el.value),
             notas: document.getElementById('planAsigNotas').value.trim(),
             alertasSaltadas: []
         };
@@ -2240,10 +2264,20 @@
                             ` : ''}
                             <span class="text-gray-500 ml-1">(${esc(formatShortES(optRange.from))} – ${esc(formatShortES(optRange.to))})</span>
                         </div>
-                        <button type="button" onclick="planGenerarRecurrentesEnPeriodo('${esc(optRange.from)}', '${esc(optRange.to)}')"
-                            class="px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-semibold transition">
-                            <i class="fa-solid fa-repeat mr-1"></i>Generar recurrentes
-                        </button>
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <select onchange="planToggleAutoMode(this.value)" title="Modo de auto-asignación de plantilla" class="px-2 py-1 rounded border border-emerald-300 dark:border-emerald-700 bg-white dark:bg-gray-800 text-xs font-bold">
+                                <option value="min" ${optAutoMode === 'min' ? 'selected' : ''}>Modo Mínimo (Ahorro)</option>
+                                <option value="max" ${optAutoMode === 'max' ? 'selected' : ''}>Modo Máximo (Acelerar)</option>
+                            </select>
+                            <button type="button" onclick="planRunAutoOptimizeRange('${esc(optRange.from)}', '${esc(optRange.to)}')"
+                                class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold transition">
+                                <i class="fa-solid fa-wand-magic-sparkles mr-1"></i>Proponer asignación
+                            </button>
+                            <button type="button" onclick="planGenerarRecurrentesEnPeriodo('${esc(optRange.from)}', '${esc(optRange.to)}')"
+                                class="px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-semibold transition">
+                                <i class="fa-solid fa-repeat mr-1"></i>Generar recurrentes
+                            </button>
+                        </div>
                     </div>
 
                     <div class="flex flex-wrap gap-1.5 border-b border-gray-100 dark:border-gray-700 pb-3">
@@ -2265,7 +2299,250 @@
         `;
     }
 
+
+    // ---------- MOTOR DE AUTO-ASIGNACIÓN HÍBRIDA (CANDADOS, CAPACIDADES, 12H DESCANSO) ----------
+    function getVehiculoCaps(vehName) {
+        if (!vehName) return [];
+        if (!state.vehiculoCapacidades || typeof state.vehiculoCapacidades !== 'object') {
+            state.vehiculoCapacidades = {};
+        }
+        const arr = state.vehiculoCapacidades[vehName];
+        return Array.isArray(arr) ? arr : [];
+    }
+
+    function hasPostNightRestConflict(personId, fecha, turno, allAsigs) {
+        if (turno !== 'manana' && turno !== 'tarde') return false;
+        const prevDay = addDays(fecha, -1);
+        return (allAsigs || state.asignaciones).some(a =>
+            a.fecha === prevDay &&
+            a.turno === 'noche' &&
+            Array.isArray(a.operariosIds) &&
+            a.operariosIds.includes(personId)
+        );
+    }
+
+    function isPersonFreeForTask(personId, targetAsig, allAsigs) {
+        if (hasPostNightRestConflict(personId, targetAsig.fecha, targetAsig.turno, allAsigs)) return false;
+        return !(allAsigs || state.asignaciones).some(a =>
+            a.id !== targetAsig.id &&
+            Array.isArray(a.operariosIds) &&
+            a.operariosIds.includes(personId) &&
+            tasksOverlapInTime(targetAsig, a)
+        );
+    }
+
+    function isVehicleFreeForTask(vehName, targetAsig, allAsigs) {
+        if (!vehName) return false;
+        return !(allAsigs || state.asignaciones).some(a =>
+            a.id !== targetAsig.id &&
+            a.vehiculo === vehName &&
+            tasksOverlapInTime(targetAsig, a)
+        );
+    }
+
+    function getWeeklyLoadMap(refFecha, allAsigs) {
+        const ws = formatISO(getMonday(new Date((refFecha || state.weekStart) + 'T00:00:00')));
+        const we = addDays(ws, 6);
+        const counts = {};
+        state.personal.forEach(p => { counts[p.id] = 0; });
+        (allAsigs || state.asignaciones).forEach(a => {
+            if (a.fecha >= ws && a.fecha <= we) {
+                (a.operariosIds || []).forEach(id => {
+                    if (counts[id] !== undefined) counts[id] += 1;
+                });
+            }
+        });
+        return counts;
+    }
+
+    function runSmartOptimizationOnTasks(taskIds, mode) {
+        // mode: 'min' | 'max'
+        const targetSet = new Set(taskIds);
+        const cloned = JSON.parse(JSON.stringify(state.asignaciones));
+        const logs = [];
+        let changedCount = 0;
+
+        // 1. Respect fixed items (never remove responsable, operariosFijosIds, or vehiculoFijo)
+        cloned.forEach(a => {
+            if (!Array.isArray(a.operariosIds)) a.operariosIds = [];
+            if (!Array.isArray(a.operariosFijosIds)) a.operariosFijosIds = [];
+            // If responsableFijo undefined, treat as true by default
+            if (a.responsableFijo === undefined) a.responsableFijo = true;
+        });
+
+        // Detect which habitual vehicles are locked (vehiculoFijo) in other tasks
+        const lockedVehMap = {};
+        cloned.forEach(a => {
+            if (a.vehiculo && a.vehiculoFijo) {
+                if (!lockedVehMap[a.vehiculo]) lockedVehMap[a.vehiculo] = [];
+                lockedVehMap[a.vehiculo].push(a);
+            }
+        });
+
+        const tasksToOptimize = cloned.filter(a => targetSet.has(a.id));
+
+        // 2. Complete personnel according to min/max mode
+        tasksToOptimize.forEach(task => {
+            const desiredCount = mode === 'max'
+                ? Math.max(Number(task.maxOp) || 0, Number(task.minOp) || 1)
+                : Math.max(1, Number(task.minOp) || 1);
+
+            const reqs = (task.requisitos || []).filter(r => r !== 'Sensible a la lluvia');
+            const loadMap = getWeeklyLoadMap(task.fecha, cloned);
+
+            while (task.operariosIds.length < desiredCount) {
+                const candidates = state.personal.filter(p =>
+                    !task.operariosIds.includes(p.id) &&
+                    isPersonFreeForTask(p.id, task, cloned)
+                );
+                if (candidates.length === 0) {
+                    logs.push(`⚠ "${task.titulo}" (${formatShortES(task.fecha)}): no quedan operarios libres para llegar a ${desiredCount}.`);
+                    break;
+                }
+                // Score candidates: prioritize fulfilling uncovered requirements, then lowest weekly load
+                const currentPeople = state.personal.filter(p => task.operariosIds.includes(p.id));
+                const uncoveredReqs = reqs.filter(req => !currentPeople.some(cp => (cp.aptitudes || []).includes(req) || cp.categoria === req));
+
+                candidates.sort((p1, p2) => {
+                    const s1 = uncoveredReqs.filter(req => (p1.aptitudes || []).includes(req) || p1.categoria === req).length;
+                    const s2 = uncoveredReqs.filter(req => (p2.aptitudes || []).includes(req) || p2.categoria === req).length;
+                    if (s2 !== s1) return s2 - s1;
+                    const l1 = loadMap[p1.id] || 0;
+                    const l2 = loadMap[p2.id] || 0;
+                    if (l1 !== l2) return l1 - l2;
+                    return p1.nombre.localeCompare(p2.nombre, 'es');
+                });
+
+                const chosen = candidates[0];
+                task.operariosIds.push(chosen.id);
+                loadMap[chosen.id] = (loadMap[chosen.id] || 0) + 1;
+                changedCount++;
+                logs.push(`+ Operario "${chosen.nombre}" asignado a "${task.titulo}" (${formatShortES(task.fecha)}).`);
+            }
+        });
+
+        // 3. Assign vehicles (mandatory by default unless noRequiereVehiculo === true)
+        tasksToOptimize.forEach(task => {
+            if (task.noRequiereVehiculo) return;
+            if (task.vehiculo && task.vehiculoFijo) return;
+
+            const reqs = (task.requisitos || []).filter(r => r !== 'Sensible a la lluvia');
+            const teamPeople = state.personal.filter(p => task.operariosIds.includes(p.id));
+
+            // Check if any team member's habitual vehicle was locked in another overlapping task
+            teamPeople.forEach(p => {
+                if (p.vehiculo && lockedVehMap[p.vehiculo]) {
+                    const clashOther = lockedVehMap[p.vehiculo].find(other => other.id !== task.id && tasksOverlapInTime(task, other));
+                    if (clashOther) {
+                        logs.push(`ℹ El vehículo habitual de ${p.nombre} ("${p.vehiculo}") está fijado 🔒 en la obra "${clashOther.titulo}". Se le busca otro libre.`);
+                    }
+                }
+            });
+
+            // If task already has a non-fixed vehicle that is free, keep it
+            if (task.vehiculo && isVehicleFreeForTask(task.vehiculo, task, cloned)) {
+                return;
+            }
+
+            const freeVehs = state.vehiculos.filter(v => isVehicleFreeForTask(v, task, cloned));
+            if (freeVehs.length === 0) {
+                logs.push(`🔴 "${task.titulo}" (${formatShortES(task.fecha)}): Flota completa — sin vehículos libres.`);
+                return;
+            }
+
+            // Priority 1: capacity match
+            const scored = freeVehs.map(v => {
+                const caps = getVehiculoCaps(v).map(c => c.toLowerCase());
+                const capHits = reqs.filter(r => caps.some(c => c.includes(r.toLowerCase()) || r.toLowerCase().includes(c))).length;
+                const isHabitual = teamPeople.some(p => p.vehiculo === v) ? 1 : 0;
+                return { v, capHits, isHabitual };
+            });
+
+            scored.sort((a, b) => {
+                if (b.capHits !== a.capHits) return b.capHits - a.capHits;
+                if (b.isHabitual !== a.isHabitual) return b.isHabitual - a.isHabitual;
+                return a.v.localeCompare(b.v, 'es');
+            });
+
+            const best = scored[0];
+            task.vehiculo = best.v;
+            changedCount++;
+            if (best.capHits > 0) {
+                logs.push(`🚚 Vehículo óptimo "${best.v}" (cumple capacidades) asignado a "${task.titulo}" (${formatShortES(task.fecha)}).`);
+            } else if (best.isHabitual) {
+                logs.push(`🚚 Vehículo habitual "${best.v}" asignado a "${task.titulo}" (${formatShortES(task.fecha)}).`);
+            } else {
+                logs.push(`🚚 Vehículo libre "${best.v}" asignado para desplazamiento a "${task.titulo}" (${formatShortES(task.fecha)}).`);
+            }
+        });
+
+        return { cloned, logs, changedCount };
+    }
+
+    let pendingOptimizationResult = null;
+    let optAutoMode = 'min'; // 'min' | 'max'
+
+    function openAutoOptimizePreviewModal(taskIds, mode) {
+        optAutoMode = mode || optAutoMode || 'min';
+        const res = runSmartOptimizationOnTasks(taskIds, optAutoMode);
+        pendingOptimizationResult = res;
+
+        const root = document.getElementById('planModalRoot');
+        if (!root) return;
+        root.innerHTML = `
+            <div class="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4" onclick="if(event.target===this) planCloseModal()">
+                <div class="bg-white dark:bg-gray-800 rounded-xl shadow-2xl w-full max-w-2xl max-h-[88vh] overflow-y-auto p-5 space-y-4">
+                    <div class="flex items-start justify-between gap-2 border-b border-gray-100 dark:border-gray-700 pb-3">
+                        <div>
+                            <h3 class="font-bold text-lg text-gray-900 dark:text-white"><i class="fa-solid fa-wand-magic-sparkles text-teal-600 mr-1.5"></i>Propuesta de Auto-Asignación (${optAutoMode === 'max' ? 'Modo Máximo / Acelerar' : 'Modo Mínimo / Ahorro'})</h3>
+                            <p class="text-xs text-gray-500">Se han respetado todos los candados 🔒 (responsables, operarios fijos, vehículos fijados) y el descanso de 12h tras turno de noche.</p>
+                        </div>
+                        <button type="button" onclick="planCloseModal()" class="text-gray-400 hover:text-gray-600 text-xl">&times;</button>
+                    </div>
+                    <div class="space-y-1.5 max-h-72 overflow-y-auto text-xs bg-gray-50 dark:bg-gray-900/50 p-3 rounded-xl border border-gray-200 dark:border-gray-700">
+                        ${res.logs.length ? res.logs.map(l => `<div class="py-1 border-b border-gray-100 dark:border-gray-800 last:border-0">${esc(l)}</div>`).join('') : '<div class="text-gray-500 text-center py-4">No hacen falta cambios: todo está completo y óptimo.</div>'}
+                    </div>
+                    <div class="flex justify-end gap-2 pt-2 border-t border-gray-100 dark:border-gray-700">
+                        <button type="button" onclick="planCloseModal()" class="px-3.5 py-2 rounded-lg text-xs font-semibold bg-gray-100 dark:bg-gray-700 hover:bg-gray-200">Descartar</button>
+                        ${res.changedCount > 0 ? `<button type="button" onclick="planApplyPendingOptimization()" class="px-4 py-2 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow"><i class="fa-solid fa-check mr-1"></i>Aplicar ${res.changedCount} cambio(s)</button>` : ''}
+                    </div>
+                </div>
+            </div>
+        `;
+    }
+
     // ---------- API GLOBAL ----------
+    window.planEditVehiculoCaps = function (vehName) {
+        const cur = getVehiculoCaps(vehName).join(', ');
+        const next = prompt(`Capacidades / etiquetas para "${vehName}" (separadas por comas, ej: Plataforma, Restos de poda, Todoterreno, Turismo):`, cur);
+        if (next === null) return;
+        if (!state.vehiculoCapacidades || typeof state.vehiculoCapacidades !== 'object') state.vehiculoCapacidades = {};
+        state.vehiculoCapacidades[vehName] = next.split(',').map(s => s.trim()).filter(Boolean);
+        saveState();
+        renderModule();
+        if (typeof showToast === 'function') showToast(`Capacidades de "${vehName}" actualizadas`);
+    };
+    window.planToggleAutoMode = function (mode) {
+        optAutoMode = mode === 'max' ? 'max' : 'min';
+    };
+    window.planRunAutoOptimizeRange = function (fromIso, toIso) {
+        const ids = state.asignaciones.filter(a => a.fecha >= fromIso && a.fecha <= toIso).map(a => a.id);
+        openAutoOptimizePreviewModal(ids, optAutoMode);
+    };
+    window.planRunAutoOptimizeSingle = function (taskId) {
+        if (!taskId) return;
+        openAutoOptimizePreviewModal([taskId], optAutoMode);
+    };
+    window.planApplyPendingOptimization = function () {
+        if (!pendingOptimizationResult || !Array.isArray(pendingOptimizationResult.cloned)) return;
+        state.asignaciones = pendingOptimizationResult.cloned;
+        pendingOptimizationResult = null;
+        saveState();
+        closePlanModal();
+        renderModule();
+        if (typeof showToast === 'function') showToast('Auto-asignación aplicada correctamente');
+    };
+
     window.initPlanificacionModule = function () {
         if (typeof getActiveSuiteUser === 'function') {
             const su = getActiveSuiteUser();
