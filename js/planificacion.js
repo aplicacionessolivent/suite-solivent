@@ -352,6 +352,12 @@
             .map(p => p.nombre)
             .filter(Boolean);
         // Also include any custom author saved in syncMeta or used in existing tasks
+        if (typeof getActiveSuiteUser === 'function') {
+            const su = getActiveSuiteUser();
+            if (su && su.name && (!syncMeta.author || syncMeta.author !== su.name)) {
+                syncMeta.author = su.name;
+            }
+        }
         if (syncMeta && syncMeta.author && !list.includes(syncMeta.author)) {
             list.push(syncMeta.author);
         }
@@ -1158,7 +1164,7 @@
                                     <td class="p-2 border border-gray-200 dark:border-gray-700 text-xs ${p.limitaciones ? 'text-amber-700 dark:text-amber-300 font-medium' : 'text-gray-400'}">${p.limitaciones ? esc(p.limitaciones) : 'Sin limitaciones'}</td>
                                     <td class="p-2 border border-gray-200 dark:border-gray-700 text-right whitespace-nowrap">
                                         <button type="button" onclick="planOpenPersonalModal('${p.id}')" class="px-2 py-1 text-xs rounded bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 mr-1">Editar</button>
-                                        <button type="button" onclick="planDeletePersonal('${p.id}')" class="px-2 py-1 text-xs rounded bg-red-100 text-red-700 hover:bg-red-200">Baja</button>
+                                        <button type="button" onclick="planDeletePersonal('${p.id}')" class="px-2 py-1 text-xs rounded bg-red-100 text-red-700 hover:bg-red-200">Eliminar</button>
                                     </td>
                                 </tr>
                             `).join('') : `<tr><td colspan="7" class="p-6 text-center text-xs text-gray-400">No hay registros que coincidan con el filtro.</td></tr>`}
@@ -1623,7 +1629,7 @@
     function saveAsignacion(existingId) {
         const titulo = document.getElementById('planAsigTitulo').value.trim();
         if (!titulo) {
-            alert('Introduce un título para la obra / tarea.');
+            if (typeof showToast === 'function') showToast('Introduce un título para la obra / tarea.');
             return;
         }
         const turnoVal = document.getElementById('planAsigTurno').value || 'manana';
@@ -1635,11 +1641,11 @@
             if (iniMin !== null && finMin !== null) {
                 if (turnoVal === 'noche') {
                     if (iniMin === finMin) {
-                        alert('La hora de inicio y la hora de fin no pueden ser iguales.');
+                        if (typeof showToast === 'function') showToast('La hora de inicio y la hora de fin no pueden ser iguales.');
                         return;
                     }
                 } else if (iniMin >= finMin) {
-                    alert('La hora de inicio debe ser anterior a la hora de finalización.');
+                    if (typeof showToast === 'function') showToast('La hora de inicio debe ser anterior a la hora de finalización.');
                     return;
                 }
             }
@@ -2261,6 +2267,13 @@
 
     // ---------- API GLOBAL ----------
     window.initPlanificacionModule = function () {
+        if (typeof getActiveSuiteUser === 'function') {
+            const su = getActiveSuiteUser();
+            if (su && su.name) {
+                syncMeta.author = su.name;
+                saveSyncMeta();
+            }
+        }
         renderModule();
         if (navigator.onLine && syncMeta.workerUrl) {
             syncWithWorker('auto');
@@ -2272,7 +2285,7 @@
         syncMeta.author = (document.getElementById('planSyncAuthor')?.value || '').trim();
         syncMeta.token = (document.getElementById('planSyncToken')?.value || '').trim();
         saveSyncMeta();
-        alert('Configuración de sincronización guardada.');
+        if (typeof showToast === 'function') showToast('Configuración de sincronización guardada.');
         renderModule();
     };
     window.planResolveConflict = function (action) {
@@ -2422,7 +2435,7 @@
     window.planSavePersonal = function (existingId) {
         const nombre = document.getElementById('planPersNombre').value.trim();
         if (!nombre) {
-            alert('Introduce el nombre.');
+            if (typeof showToast === 'function') showToast('Introduce el nombre.');
             return;
         }
         const obj = {
@@ -2442,7 +2455,7 @@
         renderModule();
     };
     window.planDeletePersonal = function (id) {
-        if (!confirm('¿Dar de baja a esta persona de la lista?')) return;
+        if (!confirm('¿Eliminar a esta persona de la lista?')) return;
         state.personal = state.personal.filter(p => p.id !== id);
         saveState();
         renderModule();
@@ -2510,7 +2523,7 @@
         const f = document.getElementById('planNewFestFecha')?.value || '';
         const n = (document.getElementById('planNewFestNombre')?.value || '').trim();
         if (!f || !n) {
-            alert('Indica fecha y nombre del festivo.');
+            if (typeof showToast === 'function') showToast('Indica fecha y nombre del festivo.');
             return;
         }
         if (!Array.isArray(state.festivos)) state.festivos = [];
@@ -2573,13 +2586,13 @@
 
             saveState();
             renderModule();
-            alert(
+            if (typeof showToast === 'function') showToast(
                 added > 0
                     ? `Se han importado ${added} festivo(s) de ${year} (Nacional + Comunitat Valenciana).\nRecuerda añadir manualmente las fiestas locales de Paterna o días de ajuste del convenio si corresponde.`
                     : `Todos los festivos de ${year} (Nacional + CV) ya estaban registrados.`
             );
         } catch (err) {
-            alert('No se pudieron descargar los festivos de internet (' + (err.message || err) + '). Puedes añadirlos manualmente.');
+            if (typeof showToast === 'function') showToast('No se pudieron descargar los festivos de internet (' + (err.message || err) + '). Puedes añadirlos manualmente.');
         } finally {
             if (btn) {
                 btn.disabled = false;
@@ -2617,7 +2630,7 @@
             });
         });
         saveState();
-        alert(added > 0 ? `Se han generado ${added} tarea(s) recurrente(s) en días laborables (evitando sábados, domingos y festivos).` : 'No había nuevas tareas recurrentes pendientes para este periodo.');
+        if (typeof showToast === 'function') showToast(added > 0 ? `Se han generado ${added} tarea(s) recurrente(s) en días laborables (evitando sábados, domingos y festivos).` : 'No había nuevas tareas recurrentes pendientes para este periodo.');
         renderModule();
         openOptimizarModal(activeOptTab);
     };

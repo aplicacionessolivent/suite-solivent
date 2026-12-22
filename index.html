@@ -136,7 +136,7 @@
                         </button>
                         <button type="button" onclick="exportFullSuiteBackup()" class="flex-1 sm:flex-initial px-3.5 py-2 bg-white/15 hover:bg-white/25 text-white border border-white/25 rounded-xl text-xs font-bold transition flex items-center justify-center gap-2 backdrop-blur-xs shadow-xs" title="Descargar copia de seguridad completa de toda la suite en un único archivo JSON">
                             <i class="fa-solid fa-cloud-arrow-down"></i>
-                            <span>Copia General</span>
+                            <span>Respaldo General</span>
                         </button>
                         <button type="button" onclick="openAutoBackupModal()" id="autoBackupHeaderBtn" class="flex-1 sm:flex-initial px-3.5 py-2 bg-white/15 hover:bg-white/25 text-white border border-white/25 rounded-xl text-xs font-bold transition flex items-center justify-center gap-2 backdrop-blur-xs shadow-xs" title="Programar copias de seguridad automáticas">
                             <i class="fa-solid fa-clock-rotate-left"></i>
@@ -144,7 +144,7 @@
                         </button>
                         <label class="flex-1 sm:flex-initial px-3.5 py-2 bg-white text-brand-700 hover:bg-blue-50 rounded-xl text-xs font-bold transition flex items-center justify-center gap-2 shadow-sm cursor-pointer" title="Restaurar una copia de seguridad general o individual de cualquier módulo">
                             <i class="fa-solid fa-cloud-arrow-up"></i>
-                            <span>Importar Copia</span>
+                            <span>Restaurar</span>
                             <input type="file" id="importFullBackupInput" accept=".json" onchange="importFullSuiteBackup(event)" class="hidden">
                         </label>
                     </div>
@@ -1648,7 +1648,7 @@
                         <i class="fa-solid fa-download"></i> <span>Respaldo</span>
                     </button>
                     <button type="button" onclick="mntTriggerImportJSON()" class="bg-emerald-950/60 hover:bg-emerald-900 border border-emerald-500/40 text-white text-xs font-semibold px-2.5 py-2 rounded-xl transition flex items-center gap-1" title="Importar copia individual de mantenimiento">
-                        <i class="fa-solid fa-upload"></i> <span>Importar</span>
+                        <i class="fa-solid fa-upload"></i> <span>Restaurar</span>
                     </button>
                     <input type="file" id="mnt-import-file-input" accept=".json" class="hidden" onchange="mntHandleFileImport(event)">
                 </div>

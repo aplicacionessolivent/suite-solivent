@@ -646,7 +646,7 @@
 
             const isValidPass = await verifyPrjPassword(pass, user.passHash);
             if (!isValidPass) {
-                alert('Contraseña incorrecta.');
+                if (typeof showToast === 'function') showToast('Contraseña incorrecta.');
                 return;
             }
             // Migrar automáticamente hashes antiguos SHA-256 a PBKDF2 con sal aleatoria al iniciar sesión
@@ -983,7 +983,7 @@
 
         async function connectProjectsSharedFolder() {
             if (!window.showDirectoryPicker) {
-                alert('Tu navegador no admite acceso directo a carpetas. Usa Google Chrome o Microsoft Edge.');
+                if (typeof showToast === 'function') showToast('Tu navegador no admite acceso directo a carpetas. Usa Google Chrome o Microsoft Edge.');
                 return;
             }
             try {
@@ -1709,7 +1709,7 @@
             if (!currentDetailProjectId) return;
             const author = getPrjActiveUser();
             if (!author) {
-                alert('Debes iniciar sesión con tu usuario para registrar hitos.');
+                if (typeof showToast === 'function') showToast('Debes iniciar sesión con tu usuario para registrar hitos.');
                 return;
             }
             const msId = document.getElementById('prjMilestoneSelect')?.value;
@@ -2174,7 +2174,7 @@
             }
             if (!fileBlob) fileBlob = await getProjectBlobFallbackIDB(prjId, fileName);
             if (!fileBlob) {
-                alert('No se pudo cargar el archivo para adjuntarlo.');
+                if (typeof showToast === 'function') showToast('No se pudo cargar el archivo para adjuntarlo.');
                 return;
             }
 
@@ -2221,7 +2221,7 @@ Sol i Vent Paisajes S.L.`,
             if (!currentDetailProjectId) return;
             const author = getPrjActiveUser();
             if (!author) {
-                alert('Debes iniciar sesión con tu usuario para firmar anotaciones.');
+                if (typeof showToast === 'function') showToast('Debes iniciar sesión con tu usuario para firmar anotaciones.');
                 return;
             }
             const text = document.getElementById('prjNoteText').value.trim();
@@ -2417,7 +2417,7 @@ Sol i Vent Paisajes S.L.`,
             }
 
             if (!fileBlob) {
-                alert('No se encuentra el archivo. Verifica que estás conectado a la carpeta \\servidor\Compartida\CREACIÒ\App Proyectos\.');
+                if (typeof showToast === 'function') showToast('No se encuentra el archivo. Verifica que estás conectado a la carpeta \\servidor\Compartida\CREACIÒ\App Proyectos\.');
                 return;
             }
 
@@ -2668,7 +2668,7 @@ Sol i Vent Paisajes S.L.`,
             const isAdmin = sess.role === 'Administrador';
             const isOwn = String(ev.author || '').trim().toLowerCase() === String(sess.name || '').trim().toLowerCase();
             if (!isAdmin && !isOwn) {
-                alert('Solo el autor de la anotación o un Administrador puede editarla.');
+                if (typeof showToast === 'function') showToast('Solo el autor de la anotación o un Administrador puede editarla.');
                 return;
             }
 
@@ -2712,7 +2712,7 @@ Sol i Vent Paisajes S.L.`,
             const isAdmin = sess.role === 'Administrador';
             const isOwn = String(ev.author || '').trim().toLowerCase() === String(sess.name || '').trim().toLowerCase();
             if (!isAdmin && !isOwn) {
-                alert('Solo el autor de la anotación o un Administrador puede eliminarla.');
+                if (typeof showToast === 'function') showToast('Solo el autor de la anotación o un Administrador puede eliminarla.');
                 return;
             }
 
@@ -2767,7 +2767,7 @@ Sol i Vent Paisajes S.L.`,
             }
             const projects = getProjectsList();
             if (projects.length === 0) {
-                alert('Aún no hay proyectos creados. Crea primero un proyecto en el módulo Gestión de Proyectos.');
+                if (typeof showToast === 'function') showToast('Aún no hay proyectos creados. Crea primero un proyecto en el módulo Gestión de Proyectos.');
                 return;
             }
 

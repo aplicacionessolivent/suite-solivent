@@ -695,7 +695,7 @@
 
         function connectGoogleMailOAuth(interactive = true, afterCallback = null, forceAccountPicker = false) {
             if (window.location.protocol === 'file:') {
-                alert('Para iniciar sesión con Google Workspace debes abrir la suite desde tu dirección web de GitHub Pages:\n\nhttps://aplicacionessolivent.github.io/suite-solivent/\n\n(Google bloquea el inicio de sesión OAuth desde archivos locales file:///)');
+                if (typeof showToast === 'function') showToast('Para iniciar sesión con Google Workspace debes abrir la suite desde tu dirección web de GitHub Pages:\n\nhttps://aplicacionessolivent.github.io/suite-solivent/\n\n(Google bloquea el inicio de sesión OAuth desde archivos locales file:///)');
                 return;
             }
             if (interactive && GMAIL_AUTH_WORKER_URL) {
@@ -868,7 +868,7 @@
                     onSelectMailUserLabelFilter(created.id);
                 }
             } catch (err) {
-                alert('No se pudo crear la etiqueta:\n\n' + (err.message || 'Error de Gmail API'));
+                if (typeof showToast === 'function') showToast('No se pudo crear la etiqueta:\n\n' + (err.message || 'Error de Gmail API'));
             }
         }
 
@@ -892,7 +892,7 @@
                 if (activeMailThreadData) renderActiveThreadLabelBadges();
                 showToast(`Etiqueta renombrada a "${cleanName}"`);
             } catch (err) {
-                alert('No se pudo renombrar la etiqueta:\n\n' + (err.message || 'Error de Gmail API'));
+                if (typeof showToast === 'function') showToast('No se pudo renombrar la etiqueta:\n\n' + (err.message || 'Error de Gmail API'));
             }
         }
 
@@ -914,7 +914,7 @@
                 showToast(`Etiqueta "${lblName}" eliminada`);
                 switchMailFolder('inbox');
             } catch (err) {
-                alert('No se pudo eliminar la etiqueta:\n\n' + (err.message || 'Error de Gmail API'));
+                if (typeof showToast === 'function') showToast('No se pudo eliminar la etiqueta:\n\n' + (err.message || 'Error de Gmail API'));
             }
         }
 
@@ -2050,7 +2050,7 @@
                     if (threadId) openMailThread(threadId);
                 }
             } catch (err) {
-                alert('Error al enviar correo:\n\n' + (err.message || 'Comprueba la sesión con Google Workspace'));
+                if (typeof showToast === 'function') showToast('Error al enviar correo:\n\n' + (err.message || 'Comprueba la sesión con Google Workspace'));
             } finally {
                 btn.disabled = false;
                 btn.innerHTML = origHtml;
