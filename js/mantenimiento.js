@@ -456,6 +456,8 @@
         function mntRemoveRateRowInModal(idx) {
             mntSyncModalDraftFromInputs();
             if (mntModalRatesDraft.length <= 1) return;
+            const r = mntModalRatesDraft[idx];
+            if (!confirm(`¿Eliminar la tarifa "${r ? (r.code || r.name) : ''}"?`)) return;
             mntModalRatesDraft.splice(idx, 1);
             mntRenderRatesModalRows();
         }

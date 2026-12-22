@@ -900,7 +900,7 @@
             if (!currentMailLabelFilter) return;
             const lblObj = gmailUserLabelsList.find(l => l.id === currentMailLabelFilter);
             const lblName = lblObj ? lblObj.name : 'seleccionada';
-            if (!confirm(`¿Borrar la etiqueta "${lblName}" de Gmail?\n\n(Los correos que tenían esta etiqueta NO se borrarán, simplemente dejarán de tenerla asignada).`)) return;
+            if (!confirm(`¿Eliminar la etiqueta "${lblName}" de Gmail?\n\n(Los correos que tenían esta etiqueta NO se borrarán, simplemente dejarán de tenerla asignada).`)) return;
             const deletedId = currentMailLabelFilter;
             try {
                 await gmailApiFetch(`/labels/${encodeURIComponent(deletedId)}`, {
@@ -914,7 +914,7 @@
                 showToast(`Etiqueta "${lblName}" eliminada`);
                 switchMailFolder('inbox');
             } catch (err) {
-                alert('No se pudo borrar la etiqueta:\n\n' + (err.message || 'Error de Gmail API'));
+                alert('No se pudo eliminar la etiqueta:\n\n' + (err.message || 'Error de Gmail API'));
             }
         }
 

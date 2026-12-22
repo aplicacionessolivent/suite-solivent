@@ -2410,6 +2410,9 @@
     window.planSaveAsignacion = saveAsignacion;
     window.planForceSavePending = forceSavePending;
     window.planDeleteAsignacion = function (id) {
+        const asig = state.asignaciones.find(a => a.id === id);
+        const label = asig ? `"${asig.titulo}" (${asig.fecha})` : 'esta asignación';
+        if (!confirm(`¿Eliminar definitivamente ${label}?`)) return;
         state.asignaciones = state.asignaciones.filter(a => a.id !== id);
         saveState();
         closePlanModal();
@@ -2454,6 +2457,7 @@
     };
     window.planRemoveRol = function (idx) {
         if (state.roles.length <= 1) return;
+        if (!confirm(`¿Eliminar el rol "${state.roles[idx]}"?`)) return;
         state.roles.splice(idx, 1);
         saveState();
         renderModule();
@@ -2468,6 +2472,7 @@
     };
     window.planRemoveCategoria = function (idx) {
         if (state.categorias.length <= 1) return;
+        if (!confirm(`¿Eliminar la categoría "${state.categorias[idx]}"?`)) return;
         state.categorias.splice(idx, 1);
         saveState();
         renderModule();
@@ -2481,6 +2486,7 @@
         renderModule();
     };
     window.planRemoveRequisito = function (idx) {
+        if (!confirm(`¿Eliminar el requisito "${state.requisitos[idx]}"?`)) return;
         state.requisitos.splice(idx, 1);
         saveState();
         renderModule();
@@ -2494,6 +2500,7 @@
         renderModule();
     };
     window.planRemoveVehiculo = function (idx) {
+        if (!confirm(`¿Eliminar el vehículo "${state.vehiculos[idx]}"?`)) return;
         state.vehiculos.splice(idx, 1);
         saveState();
         renderModule();
@@ -2513,6 +2520,9 @@
         renderModule();
     };
     window.planRemoveFestivo = function (fecha) {
+        const fest = (state.festivos || []).find(x => x.fecha === fecha);
+        const label = fest ? `${fest.nombre} (${fest.fecha})` : fecha;
+        if (!confirm(`¿Eliminar el festivo "${label}"?`)) return;
         state.festivos = (state.festivos || []).filter(x => x.fecha !== fecha);
         saveState();
         renderModule();
