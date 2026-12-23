@@ -5,6 +5,99 @@
         let alertSupervisorTimer = null;
         let activePopupNoteId = null;
 
+        function formatDateLocalISO(d) {
+            const y = d.getFullYear();
+            const m = String(d.getMonth() + 1).padStart(2, '0');
+            const day = String(d.getDate()).padStart(2, '0');
+            return `${y}-${m}-${day}`;
+        }
+
+        function toggleNoteAllDay(isAllDay) {
+            const timeEl = document.getElementById('noteTime');
+            const wrap = document.getElementById('noteTimeWrapper');
+            if (timeEl) {
+                timeEl.disabled = Boolean(isAllDay);
+                if (isAllDay) timeEl.value = '';
+            }
+            if (wrap) {
+                wrap.classList.toggle('opacity-50', Boolean(isAllDay));
+            }
+            document.querySelectorAll('.note-quick-time').forEach(btn => {
+                btn.disabled = Boolean(isAllDay);
+                btn.classList.toggle('opacity-40', Boolean(isAllDay));
+                btn.classList.toggle('pointer-events-none', Boolean(isAllDay));
+            });
+            updateNoteDateTimePreview();
+        }
+
+        function setQuickNoteDate(offsetDays) {
+            const d = new Date();
+            d.setDate(d.getDate() + offsetDays);
+            const dateEl = document.getElementById('noteDate');
+            if (dateEl) dateEl.value = formatDateLocalISO(d);
+            updateNoteDateTimePreview();
+        }
+
+        function setQuickNoteNextMonday() {
+            const d = new Date();
+            const dow = d.getDay(); // 0=Dom, 1=Lun
+            const daysUntil = dow === 1 ? 7 : ((8 - dow) % 7);
+            d.setDate(d.getDate() + daysUntil);
+            const dateEl = document.getElementById('noteDate');
+            if (dateEl) dateEl.value = formatDateLocalISO(d);
+            updateNoteDateTimePreview();
+        }
+
+        function setQuickNoteTime(hhmm) {
+            const allDayEl = document.getElementById('noteAllDay');
+            if (allDayEl && allDayEl.checked) {
+                allDayEl.checked = false;
+                toggleNoteAllDay(false);
+            }
+            const timeEl = document.getElementById('noteTime');
+            if (timeEl) timeEl.value = hhmm;
+            updateNoteDateTimePreview();
+        }
+
+        function clearNoteDateTime() {
+            const dateEl = document.getElementById('noteDate');
+            const timeEl = document.getElementById('noteTime');
+            const allDayEl = document.getElementById('noteAllDay');
+            if (dateEl) dateEl.value = '';
+            if (timeEl) timeEl.value = '';
+            if (allDayEl) {
+                allDayEl.checked = false;
+                toggleNoteAllDay(false);
+            }
+            updateNoteDateTimePreview();
+        }
+
+        function updateNoteDateTimePreview() {
+            const dateVal = document.getElementById('noteDate')?.value || '';
+            const timeVal = document.getElementById('noteTime')?.value || '';
+            const allDay = Boolean(document.getElementById('noteAllDay')?.checked);
+            const hiddenDt = document.getElementById('noteDateTime');
+            const preview = document.getElementById('noteDateTimePreview');
+
+            if (!dateVal) {
+                if (hiddenDt) hiddenDt.value = '';
+                if (preview) preview.textContent = 'Sin fecha ni aviso programado';
+                return;
+            }
+            if (allDay) {
+                if (hiddenDt) hiddenDt.value = dateVal;
+                const d = new Date(dateVal + 'T00:00:00');
+                const str = isNaN(d) ? dateVal : d.toLocaleDateString('es-ES', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' });
+                if (preview) preview.textContent = `Aviso programado: ${str} (Todo el día)`;
+                return;
+            }
+            const combined = timeVal ? `${dateVal}T${timeVal}` : dateVal;
+            if (hiddenDt) hiddenDt.value = combined;
+            const d = new Date(dateVal + 'T00:00:00');
+            const str = isNaN(d) ? dateVal : d.toLocaleDateString('es-ES', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' });
+            if (preview) preview.textContent = timeVal ? `Aviso programado: ${str} a las ${timeVal}` : `Aviso programado: ${str} (sin hora específica)`;
+        }
+
         function confirmDateTimeSelection() {
             const dtInput = document.getElementById('noteDateTime');
             if (dtInput) {
@@ -89,6 +182,7 @@
                         id: n.id,
                         title: n.title,
                         start: n.datetime || n.date,
+                        allDay: Boolean(n.allDay) || Boolean((n.datetime || n.date) && !String(n.datetime || n.date).includes('T')),
                         backgroundColor: getColorHex(n.color),
                         borderColor: getColorHex(n.color),
                         extendedProps: { source: 'note' }
@@ -271,7 +365,14 @@
                     document.getElementById('noteId').value = n.id;
                     document.getElementById('noteTitle').value = n.title;
                     document.getElementById('noteContent').value = n.content || '';
-                    document.getElementById('noteDateTime').value = n.datetime || '';
+                    const rawDt = n.datetime || n.date || '';
+                    const isAllDayNote = Boolean(n.allDay) || (rawDt && !rawDt.includes('T'));
+                    const datePart = rawDt.includes('T') ? rawDt.split('T')[0] : rawDt;
+                    const timePart = (!isAllDayNote && rawDt.includes('T')) ? rawDt.split('T')[1].slice(0, 5) : '';
+                    document.getElementById('noteDate').value = datePart || '';
+                    document.getElementById('noteTime').value = timePart || '';
+                    document.getElementById('noteAllDay').checked = Boolean(isAllDayNote);
+                    toggleNoteAllDay(Boolean(isAllDayNote));
                     document.getElementById('noteColor').value = n.color || 'blue';
                     document.getElementById('noteAlertValue').value = n.alertVal !== undefined ? n.alertVal : 0;
                     document.getElementById('noteAlertUnit').value = n.alertUnit || 'exact';
@@ -279,6 +380,10 @@
             } else {
                 document.getElementById('noteAlertValue').value = 0;
                 document.getElementById('noteAlertUnit').value = 'exact';
+                document.getElementById('noteDate').value = '';
+                document.getElementById('noteTime').value = '';
+                document.getElementById('noteAllDay').checked = false;
+                toggleNoteAllDay(false);
             }
             modal.classList.remove('hidden');
         }
@@ -293,7 +398,10 @@
             const id = document.getElementById('noteId').value;
             const title = document.getElementById('noteTitle').value.trim();
             const content = document.getElementById('noteContent').value.trim();
-            const datetime = document.getElementById('noteDateTime').value;
+            const dateVal = document.getElementById('noteDate')?.value || '';
+            const timeVal = document.getElementById('noteTime')?.value || '';
+            const allDay = Boolean(document.getElementById('noteAllDay')?.checked);
+            const datetime = dateVal ? (allDay || !timeVal ? dateVal : `${dateVal}T${timeVal}`) : '';
             const color = document.getElementById('noteColor').value;
             const alertVal = document.getElementById('noteAlertValue').value;
             const alertUnit = document.getElementById('noteAlertUnit').value;
@@ -314,14 +422,14 @@
             if (id) {
                 notes = notes.map(n => n.id === id ? {
                     ...n,
-                    id, title, content, datetime, color,
+                    id, title, content, datetime, allDay, color,
                     alertVal, alertUnit, alertTimestamp,
                     dismissed: false
                 } : n);
             } else {
                 notes.push({
                     id: Math.random().toString(36).substr(2, 9),
-                    title, content, datetime, color,
+                    title, content, datetime, allDay, color,
                     alertVal, alertUnit, alertTimestamp,
                     dismissed: false,
                     ...(window._pendingCalendarProjectId ? {
