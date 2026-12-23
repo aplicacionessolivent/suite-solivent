@@ -126,6 +126,28 @@
         return formatISO(d);
     }
 
+
+    const DIAS_SEMANA_LABELS = [
+        { d: 1, short: 'L', name: 'Lunes' },
+        { d: 2, short: 'M', name: 'Martes' },
+        { d: 3, short: 'X', name: 'Miércoles' },
+        { d: 4, short: 'J', name: 'Jueves' },
+        { d: 5, short: 'V', name: 'Viernes' },
+        { d: 6, short: 'S', name: 'Sábado' },
+        { d: 0, short: 'D', name: 'Domingo' }
+    ];
+
+    function formatDiasPermitidos(dias) {
+        if (!Array.isArray(dias) || dias.length === 0) return '';
+        return DIAS_SEMANA_LABELS.filter(x => dias.includes(x.d)).map(x => x.name).join(', ');
+    }
+
+    function getDayOfWeekFromIso(iso) {
+        if (!iso) return null;
+        const dt = new Date(iso + 'T00:00:00');
+        return isNaN(dt.getTime()) ? null : dt.getDay();
+    }
+
     function isFestivo(iso) {
         return (state.festivos || []).find(f => f.fecha === iso) || null;
     }
@@ -849,6 +871,27 @@
             }
         });
 
+        // Restricciones de días de la semana y franja horaria del cliente
+        if (Array.isArray(asig.diasPermitidos) && asig.diasPermitidos.length > 0) {
+            const dow = getDayOfWeekFromIso(asig.fecha);
+            if (dow !== null && !asig.diasPermitidos.includes(dow)) {
+                const fest = isFestivo(asig.fecha);
+                const labelDias = formatDiasPermitidos(asig.diasPermitidos);
+                const tipoTxt = asig.restriccionEstricta !== false ? 'Preferencia estricta de cliente' : 'Preferencia de cliente';
+                alerts.push(`${tipoTxt}: este trabajo debería realizarse en [${labelDias}]${fest ? ' (además hoy es festivo)' : ''}. Puedes elegir otro día laborable (anterior, posterior o el que prefieras).`);
+            }
+        }
+        if (asig.franjaPermitidaInicio || asig.franjaPermitidaFin) {
+            const fIni = parseTimeToMinutes(asig.franjaPermitidaInicio);
+            const fFin = parseTimeToMinutes(asig.franjaPermitidaFin);
+            const tIni = parseTimeToMinutes(asig.horaInicio);
+            const tFin = parseTimeToMinutes(asig.horaFin);
+            if ((fIni !== null && tIni !== null && tIni < fIni) || (fFin !== null && tFin !== null && tFin > fFin)) {
+                const winTxt = `${asig.franjaPermitidaInicio || '00:00'}–${asig.franjaPermitidaFin || '23:59'}`;
+                alerts.push(`Franja horaria del cliente: el trabajo está fuera del horario permitido (${winTxt}).`);
+            }
+        }
+
         return alerts;
     }
 
@@ -1062,6 +1105,7 @@
                                                             ${(a.ubicacion || a.mapsUrl) ? `<div class="text-[10px] text-rose-600 dark:text-rose-400 mt-0.5 truncate" title="${esc(a.ubicacion || a.mapsUrl)}"><a href="${esc(safeHttpUrl(a.mapsUrl, 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(a.ubicacion || '')))}" target="_blank" rel="noopener" onclick="event.stopPropagation()" class="hover:underline"><i class="fa-solid fa-location-dot mr-0.5"></i>${esc(a.ubicacion || 'Ver en Maps')}</a></div>` : ''}
                                                             ${a.vehiculo ? `<div class="text-[10px] text-indigo-600 dark:text-indigo-400 mt-0.5"><i class="fa-solid fa-truck mr-0.5"></i>${esc(a.vehiculo)}</div>` : ''}
                                                             ${names.length ? `<div class="text-[10px] text-gray-600 dark:text-gray-300 mt-1 leading-snug">${names.map(esc).join(', ')}</div>` : '<div class="text-[10px] italic text-gray-400 mt-1">Sin personal</div>'}
+                                                            ${(Array.isArray(a.diasPermitidos) && a.diasPermitidos.length) ? `<div class="text-[9px] font-semibold text-amber-800 dark:text-amber-200 mt-0.5"><i class="fa-regular fa-calendar-check mr-0.5"></i>Solo: ${esc(a.diasPermitidos.map(d => DIAS_SEMANA_LABELS.find(x => x.d === d)?.short || '').filter(Boolean).join('/'))}${a.franjaPermitidaInicio || a.franjaPermitidaFin ? ` (${esc(a.franjaPermitidaInicio || '—')}–${esc(a.franjaPermitidaFin || '—')})` : ''}</div>` : ''}
                                                             ${(a.requisitos || []).length ? `<div class="flex flex-wrap gap-0.5 mt-1">${a.requisitos.map(r => `<span class="text-[9px] px-1 py-0.5 rounded bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200">${esc(r)}</span>`).join('')}</div>` : ''}
                                                         </div>
                                                     `;
@@ -1481,7 +1525,11 @@
             responsable: existing.responsable || (syncMeta && syncMeta.author ? syncMeta.author : ''),
             recurrencia: existing.recurrencia || 'ninguna',
             diaMes: existing.diaMes || '',
-            ajusteNoLaborable: existing.ajusteNoLaborable || 'siguiente'
+            ajusteNoLaborable: existing.ajusteNoLaborable || 'siguiente',
+            diasPermitidos: Array.isArray(existing.diasPermitidos) ? existing.diasPermitidos : [],
+            franjaPermitidaInicio: existing.franjaPermitidaInicio || '',
+            franjaPermitidaFin: existing.franjaPermitidaFin || '',
+            restriccionEstricta: existing.restriccionEstricta !== undefined ? Boolean(existing.restriccionEstricta) : true
         } : {
             id: '',
             titulo: '',
@@ -1496,6 +1544,10 @@
             recurrencia: 'ninguna',
             diaMes: '',
             ajusteNoLaborable: 'siguiente',
+            diasPermitidos: [],
+            franjaPermitidaInicio: '',
+            franjaPermitidaFin: '',
+            restriccionEstricta: true,
             minOp: 1,
             maxOp: 6,
             vehiculo: '',
@@ -1641,6 +1693,35 @@
                                 </div>
                             </div>
                         </div>
+                        <div class="md:col-span-2 p-3 rounded-lg bg-amber-50/50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800 space-y-2">
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <div class="text-xs font-bold text-amber-900 dark:text-amber-200"><i class="fa-regular fa-calendar-check mr-1"></i>Preferencias / Restricciones del cliente (opcional)</div>
+                                <label class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-amber-900 dark:text-amber-200 cursor-pointer select-none">
+                                    <input id="planAsigRestEstricta" type="checkbox" ${data.restriccionEstricta !== false ? 'checked' : ''} class="rounded text-amber-600">
+                                    Restricción estricta (forzar)
+                                </label>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-1.5">
+                                <span class="text-[11px] font-semibold text-gray-600 dark:text-gray-300 mr-1">Días permitidos:</span>
+                                ${DIAS_SEMANA_LABELS.map(x => `
+                                    <label class="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-1 rounded border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 cursor-pointer select-none">
+                                        <input type="checkbox" name="planAsigDiaPerm" value="${x.d}" ${(data.diasPermitidos || []).includes(x.d) ? 'checked' : ''} class="rounded text-amber-600">
+                                        ${x.short}
+                                    </label>
+                                `).join('')}
+                                <span class="text-[10px] text-gray-500 ml-1">(ninguno = cualquier día)</span>
+                            </div>
+                            <div class="grid grid-cols-2 gap-2 pt-1">
+                                <div>
+                                    <label class="block text-[10px] font-semibold mb-0.5 text-gray-600 dark:text-gray-300">Franja permitida desde</label>
+                                    <input id="planAsigFranjaIni" type="time" value="${esc(data.franjaPermitidaInicio || '')}" class="w-full px-2.5 py-1 text-xs rounded-lg border border-gray-300 dark:border-gray-600 dark:bg-gray-900">
+                                </div>
+                                <div>
+                                    <label class="block text-[10px] font-semibold mb-0.5 text-gray-600 dark:text-gray-300">Franja permitida hasta</label>
+                                    <input id="planAsigFranjaFin" type="time" value="${esc(data.franjaPermitidaFin || '')}" class="w-full px-2.5 py-1 text-xs rounded-lg border border-gray-300 dark:border-gray-600 dark:bg-gray-900">
+                                </div>
+                            </div>
+                        </div>
                         <div class="md:col-span-2">
                             <label class="block text-xs font-semibold mb-1.5"><i class="fa-solid fa-palette text-brand-600 mr-1"></i>Color de la tarjeta</label>
                             <input id="planAsigColor" type="hidden" value="${esc(data.color || 'default')}">
@@ -1723,6 +1804,10 @@
             requisitos: Array.from(document.querySelectorAll('input[name="planAsigReq"]:checked')).map(el => el.value),
             operariosIds: Array.from(document.querySelectorAll('input[name="planAsigOp"]:checked')).map(el => el.value),
             operariosFijosIds: Array.from(document.querySelectorAll('input[name="planAsigOpFijo"]:checked')).map(el => el.value),
+            diasPermitidos: Array.from(document.querySelectorAll('input[name="planAsigDiaPerm"]:checked')).map(el => Number(el.value)),
+            franjaPermitidaInicio: (document.getElementById('planAsigFranjaIni')?.value || '').trim(),
+            franjaPermitidaFin: (document.getElementById('planAsigFranjaFin')?.value || '').trim(),
+            restriccionEstricta: Boolean(document.getElementById('planAsigRestEstricta')?.checked),
             color: document.getElementById('planAsigColor')?.value || 'default',
             notas: document.getElementById('planAsigNotas').value.trim(),
             alertasSaltadas: []
@@ -2411,6 +2496,26 @@
         });
 
         const tasksToOptimize = cloned.filter(a => targetSet.has(a.id));
+
+        // 1b. Check client day-of-week & time-window restrictions and warn in preview
+        tasksToOptimize.forEach(task => {
+            if (Array.isArray(task.diasPermitidos) && task.diasPermitidos.length > 0) {
+                const dow = getDayOfWeekFromIso(task.fecha);
+                if (dow !== null && !task.diasPermitidos.includes(dow)) {
+                    const fest = isFestivo(task.fecha);
+                    logs.push(`⚠ Preferencia de cliente: "${task.titulo}" (${formatShortES(task.fecha)}) debería ser en [${formatDiasPermitidos(task.diasPermitidos)}]${fest ? ' (día festivo)' : ''}. Puedes moverla al día laborable anterior, posterior o al que elijas.`);
+                }
+            }
+            if (task.franjaPermitidaInicio || task.franjaPermitidaFin) {
+                const fIni = parseTimeToMinutes(task.franjaPermitidaInicio);
+                const fFin = parseTimeToMinutes(task.franjaPermitidaFin);
+                const tIni = parseTimeToMinutes(task.horaInicio);
+                const tFin = parseTimeToMinutes(task.horaFin);
+                if ((fIni !== null && tIni !== null && tIni < fIni) || (fFin !== null && tFin !== null && tFin > fFin)) {
+                    logs.push(`⚠ Franja horaria: "${task.titulo}" está fuera del intervalo permitido por el cliente (${task.franjaPermitidaInicio || '00:00'}–${task.franjaPermitidaFin || '23:59'}).`);
+                }
+            }
+        });
 
         // 2. Complete personnel according to min/max mode
         tasksToOptimize.forEach(task => {

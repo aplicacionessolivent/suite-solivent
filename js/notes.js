@@ -36,6 +36,7 @@
             if (!calendarEl || calendarInstance) return;
 
             calendarInstance = new FullCalendar.Calendar(calendarEl, {
+                firstDay: 1,
                 initialView: 'dayGridMonth',
                 locale: 'es',
                 headerToolbar: {

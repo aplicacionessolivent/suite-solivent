@@ -190,3 +190,13 @@
                 color: #0f172a !important;
             }
         }
+
+/* Fines de semana ligeramente sombreados en FullCalendar */
+.fc .fc-day-sat,
+.fc .fc-day-sun {
+    background-color: rgba(148, 163, 184, 0.12);
+}
+.dark .fc .fc-day-sat,
+.dark .fc .fc-day-sun {
+    background-color: rgba(15, 23, 42, 0.35);
+}
