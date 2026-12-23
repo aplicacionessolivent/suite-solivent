@@ -1622,3 +1622,160 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs
                 if (typeof initPlanificacionModule === 'function') initPlanificacionModule();
             }
         }
+
+        // =========================================================================
+        // UTILIDADES UNIFICADAS v37: FECHA ES (DD/MM/YYYY), MODALES PROPIOS Y ESTADO GLOBAL
+        // =========================================================================
+        function formatDateES(rawDate) {
+            if (!rawDate) return '';
+            const s = String(rawDate).trim();
+            if (!s) return '';
+            const hasTime = s.includes('T');
+            const dPart = hasTime ? s.split('T')[0] : s;
+            const tPart = hasTime ? s.split('T')[1].slice(0, 5) : '';
+            const m = dPart.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+            if (m) {
+                const formatted = `${m[3]}/${m[2]}/${m[1]}`;
+                return tPart ? `${formatted} ${tPart}` : formatted;
+            }
+            return s;
+        }
+
+        let _suiteDialogResolve = null;
+        let _suiteDialogMode = 'confirm';
+
+        function suiteConfirm(message, opts = {}) {
+            return new Promise(resolve => {
+                const modal = document.getElementById('suiteDialogModal');
+                if (!modal) {
+                    resolve(window.confirm(message));
+                    return;
+                }
+                _suiteDialogResolve = resolve;
+                _suiteDialogMode = 'confirm';
+                document.getElementById('suiteDialogTitle').innerText = opts.title || 'Confirmar acción';
+                document.getElementById('suiteDialogMessage').innerText = String(message || '');
+                document.getElementById('suiteDialogInputWrap').classList.add('hidden');
+                const okBtn = document.getElementById('suiteDialogOkBtn');
+                okBtn.innerText = opts.okText || 'Confirmar';
+                okBtn.className = opts.danger
+                    ? 'px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs sm:text-sm font-bold transition shadow-xs'
+                    : 'px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs sm:text-sm font-bold transition shadow-xs';
+                const iconBox = document.getElementById('suiteDialogIcon');
+                if (iconBox) {
+                    iconBox.className = opts.danger
+                        ? 'w-9 h-9 rounded-xl bg-red-50 dark:bg-red-900/40 text-red-600 dark:text-red-400 flex items-center justify-center text-lg'
+                        : 'w-9 h-9 rounded-xl bg-blue-50 dark:bg-blue-900/40 text-brand-600 dark:text-brand-400 flex items-center justify-center text-lg';
+                    iconBox.innerHTML = opts.danger ? '<i class="fa-solid fa-triangle-exclamation"></i>' : '<i class="fa-solid fa-circle-question"></i>';
+                }
+                modal.classList.remove('hidden');
+                setTimeout(() => okBtn.focus(), 40);
+            });
+        }
+
+        function suitePrompt(message, defaultValue = '', opts = {}) {
+            return new Promise(resolve => {
+                const modal = document.getElementById('suiteDialogModal');
+                if (!modal) {
+                    resolve(window.prompt(message, defaultValue));
+                    return;
+                }
+                _suiteDialogResolve = resolve;
+                _suiteDialogMode = 'prompt';
+                document.getElementById('suiteDialogTitle').innerText = opts.title || 'Introducir dato';
+                document.getElementById('suiteDialogMessage').innerText = String(message || '');
+                const wrap = document.getElementById('suiteDialogInputWrap');
+                const inp = document.getElementById('suiteDialogInput');
+                wrap.classList.remove('hidden');
+                inp.type = opts.inputType || 'text';
+                inp.value = defaultValue || '';
+                inp.placeholder = opts.placeholder || '';
+                const okBtn = document.getElementById('suiteDialogOkBtn');
+                okBtn.innerText = opts.okText || 'Guardar';
+                okBtn.className = 'px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs sm:text-sm font-bold transition shadow-xs';
+                modal.classList.remove('hidden');
+                setTimeout(() => { inp.focus(); inp.select(); }, 40);
+            });
+        }
+
+        function closeSuiteDialog(value = null) {
+            const modal = document.getElementById('suiteDialogModal');
+            if (modal) modal.classList.add('hidden');
+            if (_suiteDialogResolve) {
+                const resFn = _suiteDialogResolve;
+                _suiteDialogResolve = null;
+                resFn(_suiteDialogMode === 'confirm' ? false : null);
+            }
+        }
+
+        function submitSuiteDialog() {
+            const modal = document.getElementById('suiteDialogModal');
+            const inp = document.getElementById('suiteDialogInput');
+            if (modal) modal.classList.add('hidden');
+            if (_suiteDialogResolve) {
+                const resFn = _suiteDialogResolve;
+                _suiteDialogResolve = null;
+                if (_suiteDialogMode === 'confirm') resFn(true);
+                else resFn(inp ? inp.value : '');
+            }
+        }
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                const dModal = document.getElementById('suiteDialogModal');
+                if (dModal && !dModal.classList.contains('hidden')) {
+                    closeSuiteDialog(null);
+                }
+            }
+        });
+
+        function updateGlobalSyncBadge() {
+            const badge = document.getElementById('suiteGlobalSyncBadge');
+            const dot = document.getElementById('suiteGlobalSyncDot');
+            const txt = document.getElementById('suiteGlobalSyncText');
+            if (!badge || !dot || !txt) return;
+
+            const isOnline = navigator.onLine;
+            let dirty = false;
+            try {
+                const metaRaw = localStorage.getItem('suite_planificacion_sync_meta_v1');
+                if (metaRaw) dirty = Boolean(JSON.parse(metaRaw).dirty);
+            } catch (e) {}
+
+            if (!isOnline) {
+                badge.className = 'hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-bold border border-gray-300 dark:border-gray-600 bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 transition';
+                dot.className = 'w-2 h-2 rounded-full bg-gray-400';
+                txt.textContent = 'Modo local';
+            } else if (dirty) {
+                badge.className = 'hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-bold border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-900/30 text-amber-800 dark:text-amber-300 transition hover:opacity-90';
+                dot.className = 'w-2 h-2 rounded-full bg-amber-500 animate-pulse';
+                txt.textContent = 'Cambios sin subir';
+            } else {
+                badge.className = 'hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-bold border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 transition hover:opacity-90';
+                dot.className = 'w-2 h-2 rounded-full bg-emerald-500';
+                txt.textContent = 'Al día';
+            }
+        }
+
+        function handleGlobalSyncBadgeClick() {
+            if (!navigator.onLine) {
+                showToast('Sin conexión a internet: trabajando en modo local.');
+                return;
+            }
+            if (typeof window.planSyncWithWorker === 'function') {
+                window.planSyncWithWorker('auto');
+            }
+            if (typeof syncSuitePermissionsFromWorker === 'function') {
+                syncSuitePermissionsFromWorker();
+            }
+            setTimeout(updateGlobalSyncBadge, 800);
+            showToast('Comprobando sincronización...');
+        }
+
+        window.addEventListener('online', updateGlobalSyncBadge);
+        window.addEventListener('offline', updateGlobalSyncBadge);
+        document.addEventListener('DOMContentLoaded', () => {
+            updateGlobalSyncBadge();
+            setInterval(updateGlobalSyncBadge, 15000);
+        });
+

@@ -800,7 +800,7 @@
                 tr.className = 'hover:bg-gray-50 dark:hover:bg-gray-700/40 transition border-b border-gray-100 dark:border-gray-700';
                 const rowCost = mntComputeEntryCost(client, e);
                 tr.innerHTML = `
-                    <td class="px-3 py-2 text-gray-700 dark:text-gray-300 whitespace-nowrap font-medium">${escapeHtml(e.date)}</td>
+                    <td class="px-3 py-2 text-gray-700 dark:text-gray-300 whitespace-nowrap font-medium">${escapeHtml(typeof formatDateES === "function" ? formatDateES(e.date) : e.date)}</td>
                     <td class="px-3 py-2 text-gray-800 dark:text-gray-100">
                         <p class="font-medium line-clamp-2" title="${escapeHtml(e.concept)}">${escapeHtml(e.concept)}</p>
                         <p class="text-[10px] text-gray-500 dark:text-gray-400">${e.workers ? e.workers + ' pers. - ' : ''}${escapeHtml(e.workerNames || '')}</p>

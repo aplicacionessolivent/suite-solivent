@@ -358,7 +358,7 @@
             if (footerEl) footerEl.innerHTML = buildSuitePaginationFooterHtml('notes', pageInfo, 'anotaciones');
 
             board.innerHTML = pageInfo.visibleItems.map(n => {
-                const dateText = n.datetime ? n.datetime.replace('T', ' a las ') : (n.date || '');
+                const dateText = (typeof formatDateES === 'function') ? formatDateES(n.datetime || n.date || '') : (n.datetime ? n.datetime.replace('T', ' a las ') : (n.date || ''));
                 return `
                     <div draggable="${!isSearching}" data-id="${n.id}" class="note-card ${getColorClasses(n.color)} bg-white dark:bg-gray-800 p-3.5 rounded-xl border border-gray-200 dark:border-gray-700 shadow-sm ${!isSearching ? 'cursor-grab active:cursor-grabbing' : ''} hover:shadow-md transition group">
                         <div class="flex justify-between items-start gap-2">

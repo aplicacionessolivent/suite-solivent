@@ -1330,7 +1330,7 @@
                                 const names = (a.operariosIds || []).map(id => state.personal.find(x => x.id === id)?.nombre || '').filter(Boolean);
                                 return `
                                     <tr class="hover:bg-gray-50 dark:hover:bg-gray-700/30">
-                                        <td class="p-2 border border-gray-200 dark:border-gray-700 font-mono text-xs whitespace-nowrap">${esc(a.fecha)}</td>
+                                        <td class="p-2 border border-gray-200 dark:border-gray-700 font-mono text-xs whitespace-nowrap">${esc(typeof formatDateES === "function" ? formatDateES(a.fecha) : a.fecha)}</td>
                                         <td class="p-2 border border-gray-200 dark:border-gray-700 text-xs"><div class="capitalize">${esc(a.turno)}</div>${(a.horaInicio || a.horaFin) ? `<div class="text-[11px] font-mono text-sky-700 dark:text-sky-300">${esc(a.horaInicio || '—')}–${esc(a.horaFin || '—')}</div>` : ''}</td>
                                         <td class="p-2 border border-gray-200 dark:border-gray-700 font-medium text-gray-900 dark:text-white"><div>${esc(a.titulo)}</div>${(a.ubicacion || a.mapsUrl) ? `<a href="${esc(safeHttpUrl(a.mapsUrl, 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(a.ubicacion || '')))}" target="_blank" rel="noopener" class="text-[11px] font-normal text-rose-600 dark:text-rose-400 hover:underline"><i class="fa-solid fa-location-dot mr-0.5"></i>${esc(a.ubicacion || 'Ver en Maps')}</a>` : ''}</td>
                                         <td class="p-2 border border-gray-200 dark:border-gray-700 text-xs">${a.vehiculo ? esc(a.vehiculo) : '—'}</td>
