@@ -2688,6 +2688,22 @@
                         <button type="button" onclick="clearNoteDateTime()" class="ml-auto px-2 py-0.5 rounded text-[10px] font-semibold text-gray-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30">&times; Sin fecha</button>
                     </div>
                     <div id="noteDateTimePreview" class="text-[11px] font-medium text-brand-700 dark:text-brand-300 min-h-[16px]"></div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-gray-200/80 dark:border-gray-700/80">
+                        <div>
+                            <label class="block text-[10px] font-semibold text-gray-500 dark:text-gray-400 mb-0.5"><i class="fa-solid fa-repeat text-brand-600 mr-1"></i>Repetir</label>
+                            <select id="noteRecurrence" onchange="toggleNoteRecurrenceEnd(); updateNoteDateTimePreview();" class="w-full px-2.5 py-1.5 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-xs font-semibold focus:ring-2 focus:ring-brand-500 focus:outline-none">
+                                <option value="none">No se repite</option>
+                                <option value="daily">Todos los días</option>
+                                <option value="weekly">Todas las semanas</option>
+                                <option value="monthly">Todos los meses</option>
+                                <option value="yearly">Todos los años</option>
+                            </select>
+                        </div>
+                        <div id="noteRecurrenceEndWrapper" class="opacity-50">
+                            <label class="block text-[10px] font-semibold text-gray-500 dark:text-gray-400 mb-0.5">Repetir hasta (opcional)</label>
+                            <input type="date" id="noteRecurrenceEnd" disabled onchange="updateNoteDateTimePreview()" class="w-full px-2.5 py-1.5 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-xs focus:ring-2 focus:ring-brand-500 focus:outline-none disabled:opacity-40">
+                        </div>
+                    </div>
                 </div>
 
                 <div>

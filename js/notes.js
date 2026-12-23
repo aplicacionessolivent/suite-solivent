@@ -5,6 +5,83 @@
         let alertSupervisorTimer = null;
         let activePopupNoteId = null;
 
+        const NOTE_RECURRENCE_LABELS = {
+            none: 'No se repite',
+            daily: 'Todos los días',
+            weekly: 'Todas las semanas',
+            monthly: 'Todos los meses',
+            yearly: 'Todos los años'
+        };
+
+        function toggleNoteRecurrenceEnd() {
+            const rec = document.getElementById('noteRecurrence')?.value || 'none';
+            const endEl = document.getElementById('noteRecurrenceEnd');
+            const wrap = document.getElementById('noteRecurrenceEndWrapper');
+            const enabled = rec !== 'none';
+            if (endEl) {
+                endEl.disabled = !enabled;
+                if (!enabled) endEl.value = '';
+            }
+            if (wrap) wrap.classList.toggle('opacity-50', !enabled);
+        }
+
+        function advanceDateByRecurrence(dateStr, recurrence) {
+            if (!dateStr || !recurrence || recurrence === 'none') return dateStr;
+            const hasTime = String(dateStr).includes('T');
+            const dPart = hasTime ? dateStr.split('T')[0] : dateStr;
+            const tPart = hasTime ? dateStr.split('T')[1] : '';
+            const d = new Date(dPart + 'T00:00:00');
+            if (isNaN(d.getTime())) return dateStr;
+            if (recurrence === 'daily') d.setDate(d.getDate() + 1);
+            else if (recurrence === 'weekly') d.setDate(d.getDate() + 7);
+            else if (recurrence === 'monthly') d.setMonth(d.getMonth() + 1);
+            else if (recurrence === 'yearly') d.setFullYear(d.getFullYear() + 1);
+            const nextDate = formatDateLocalISO(d);
+            return hasTime ? `${nextDate}T${tPart}` : nextDate;
+        }
+
+        function expandRecurringNoteEvents(n, colorHex) {
+            const baseStart = n.datetime || n.date;
+            if (!baseStart) return [];
+            const isAllDay = Boolean(n.allDay) || !String(baseStart).includes('T');
+            const rec = n.recurrence || 'none';
+            const baseEvent = {
+                id: n.id,
+                title: rec !== 'none' ? `↻ ${n.title}` : n.title,
+                start: baseStart,
+                allDay: isAllDay,
+                backgroundColor: colorHex,
+                borderColor: colorHex,
+                extendedProps: { source: 'note', recurrence: rec }
+            };
+            if (rec === 'none') return [baseEvent];
+
+            const events = [];
+            const hasEnd = Boolean(n.recurrenceEnd);
+            const endLimit = hasEnd ? n.recurrenceEnd : null;
+            // Generar hasta 2 años hacia adelante para mantener el calendario ágil
+            const horizon = new Date();
+            horizon.setFullYear(horizon.getFullYear() + 2);
+            const horizonIso = formatDateLocalISO(horizon);
+            const maxIso = (endLimit && endLimit < horizonIso) ? endLimit : horizonIso;
+            const maxOccurrences = rec === 'daily' ? 180 : 104;
+
+            let cur = baseStart;
+            for (let i = 0; i < maxOccurrences; i++) {
+                const curDateOnly = String(cur).includes('T') ? String(cur).split('T')[0] : String(cur);
+                if (curDateOnly > maxIso) break;
+                events.push({
+                    ...baseEvent,
+                    id: n.id,
+                    start: cur
+                });
+                const next = advanceDateByRecurrence(cur, rec);
+                if (next === cur) break;
+                cur = next;
+            }
+            return events.length ? events : [baseEvent];
+        }
+
         function formatDateLocalISO(d) {
             const y = d.getFullYear();
             const m = String(d.getMonth() + 1).padStart(2, '0');
@@ -53,6 +130,9 @@
             if (allDayEl && allDayEl.checked) {
                 allDayEl.checked = false;
                 toggleNoteAllDay(false);
+                document.getElementById('noteRecurrence').value = 'none';
+                document.getElementById('noteRecurrenceEnd').value = '';
+                toggleNoteRecurrenceEnd();
             }
             const timeEl = document.getElementById('noteTime');
             if (timeEl) timeEl.value = hhmm;
@@ -76,6 +156,8 @@
             const dateVal = document.getElementById('noteDate')?.value || '';
             const timeVal = document.getElementById('noteTime')?.value || '';
             const allDay = Boolean(document.getElementById('noteAllDay')?.checked);
+            const recurrence = document.getElementById('noteRecurrence')?.value || 'none';
+            const recurrenceEnd = recurrence !== 'none' ? (document.getElementById('noteRecurrenceEnd')?.value || '') : '';
             const hiddenDt = document.getElementById('noteDateTime');
             const preview = document.getElementById('noteDateTimePreview');
 
@@ -178,15 +260,7 @@
                 ? []
                 : notesList
                     .filter(n => (n.datetime || n.date) && (activeCalendarColorFilter === 'ALL' || (n.color || 'blue') === activeCalendarColorFilter))
-                    .map(n => ({
-                        id: n.id,
-                        title: n.title,
-                        start: n.datetime || n.date,
-                        allDay: Boolean(n.allDay) || Boolean((n.datetime || n.date) && !String(n.datetime || n.date).includes('T')),
-                        backgroundColor: getColorHex(n.color),
-                        borderColor: getColorHex(n.color),
-                        extendedProps: { source: 'note' }
-                    }));
+                    .flatMap(n => expandRecurringNoteEvents(n, getColorHex(n.color)));
 
             const maqEvents = [];
             if ((activeCalendarColorFilter === 'ALL' || activeCalendarColorFilter === 'maquinaria') && typeof getMaqCatalog === 'function') {
@@ -305,7 +379,10 @@
                         </div>` : ''}
                         ${dateText ? `<div class="mt-2.5 pt-2 border-t border-gray-100 dark:border-gray-700/50 flex items-center justify-between text-[11px] text-gray-500 dark:text-gray-400 font-medium">
                             <span><i class="fa-regular fa-clock mr-1 text-brand-600"></i> ${dateText}</span>
-                            ${n.alertVal > 0 ? `<span class="text-[10px] bg-brand-50 text-brand-700 px-1.5 py-0.5 rounded border border-brand-200"><i class="fa-solid fa-bell mr-1"></i>-${n.alertVal} ${n.alertUnit}</span>` : ''}
+                            <span class="flex items-center gap-1">
+                                ${(n.recurrence && n.recurrence !== 'none') ? `<span class="text-[10px] bg-purple-50 text-purple-700 dark:bg-purple-900/40 dark:text-purple-200 px-1.5 py-0.5 rounded border border-purple-200 dark:border-purple-700"><i class="fa-solid fa-repeat mr-0.5"></i>${NOTE_RECURRENCE_LABELS[n.recurrence] || n.recurrence}</span>` : ''}
+                                ${n.alertVal > 0 ? `<span class="text-[10px] bg-brand-50 text-brand-700 px-1.5 py-0.5 rounded border border-brand-200"><i class="fa-solid fa-bell mr-1"></i>-${n.alertVal} ${n.alertUnit}</span>` : ''}
+                            </span>
                         </div>` : ''}
                     </div>
                 `;
@@ -373,6 +450,9 @@
                     document.getElementById('noteTime').value = timePart || '';
                     document.getElementById('noteAllDay').checked = Boolean(isAllDayNote);
                     toggleNoteAllDay(Boolean(isAllDayNote));
+                    document.getElementById('noteRecurrence').value = n.recurrence || 'none';
+                    document.getElementById('noteRecurrenceEnd').value = n.recurrenceEnd || '';
+                    toggleNoteRecurrenceEnd();
                     document.getElementById('noteColor').value = n.color || 'blue';
                     document.getElementById('noteAlertValue').value = n.alertVal !== undefined ? n.alertVal : 0;
                     document.getElementById('noteAlertUnit').value = n.alertUnit || 'exact';
@@ -422,14 +502,14 @@
             if (id) {
                 notes = notes.map(n => n.id === id ? {
                     ...n,
-                    id, title, content, datetime, allDay, color,
+                    id, title, content, datetime, allDay, recurrence, recurrenceEnd, color,
                     alertVal, alertUnit, alertTimestamp,
                     dismissed: false
                 } : n);
             } else {
                 notes.push({
                     id: Math.random().toString(36).substr(2, 9),
-                    title, content, datetime, allDay, color,
+                    title, content, datetime, allDay, recurrence, recurrenceEnd, color,
                     alertVal, alertUnit, alertTimestamp,
                     dismissed: false,
                     ...(window._pendingCalendarProjectId ? {
@@ -573,7 +653,19 @@
         function dismissAlertPopup() {
             if (activePopupNoteId) {
                 let notes = getNotes();
-                notes = notes.map(n => n.id === activePopupNoteId ? { ...n, dismissed: true } : n);
+                notes = notes.map(n => {
+                    if (n.id !== activePopupNoteId) return n;
+                    const rec = n.recurrence || 'none';
+                    if (rec !== 'none' && (n.datetime || n.date)) {
+                        const nextDt = advanceDateByRecurrence(n.datetime || n.date, rec);
+                        const nextDateOnly = String(nextDt).includes('T') ? String(nextDt).split('T')[0] : String(nextDt);
+                        if (!n.recurrenceEnd || nextDateOnly <= n.recurrenceEnd) {
+                            const nextAlertTs = new Date(nextDt).getTime() - getAntelacionMs(n.alertVal, n.alertUnit);
+                            return { ...n, datetime: nextDt, alertTimestamp: nextAlertTs, dismissed: false };
+                        }
+                    }
+                    return { ...n, dismissed: true };
+                });
                 saveNotesData(notes);
             }
             document.getElementById('alertPopupModal').classList.add('hidden');
