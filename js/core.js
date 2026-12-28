@@ -2508,3 +2508,33 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs
                 renderModuleNavFavoritesBar();
             };
         }
+
+
+        // =========================================================================
+        // MEJORAS v55: HELPER suiteAlert() UNIFICADO CON ESTILO DE LA SUITE
+        // =========================================================================
+        function suiteAlert(message, opts = {}) {
+            return new Promise(resolve => {
+                const modal = document.getElementById('suiteDialogModal');
+                if (!modal) {
+                    window.alert(message);
+                    resolve();
+                    return;
+                }
+                _suiteDialogResolve = () => resolve();
+                _suiteDialogMode = 'alert';
+                document.getElementById('suiteDialogTitle').innerText = opts.title || 'Aviso';
+                document.getElementById('suiteDialogMessage').innerText = String(message || '');
+                document.getElementById('suiteDialogInputWrap').classList.add('hidden');
+                const okBtn = document.getElementById('suiteDialogOkBtn');
+                okBtn.innerText = opts.okText || 'Entendido';
+                okBtn.className = 'px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white rounded-xl text-xs sm:text-sm font-bold transition shadow-xs';
+                const iconBox = document.getElementById('suiteDialogIcon');
+                if (iconBox) {
+                    iconBox.className = 'w-9 h-9 rounded-xl bg-blue-50 dark:bg-blue-900/40 text-brand-600 dark:text-brand-400 flex items-center justify-center text-lg';
+                    iconBox.innerHTML = '<i class="fa-solid fa-circle-info"></i>';
+                }
+                modal.classList.remove('hidden');
+                setTimeout(() => okBtn.focus(), 40);
+            });
+        }

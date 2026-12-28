@@ -200,3 +200,17 @@
 .dark .fc .fc-day-sun {
     background-color: rgba(15, 23, 42, 0.35);
 }
+
+
+/* --- Mejoras v55: Animación suave en modales y foco accesible --- */
+@keyframes suiteModalFadeIn {
+    from { opacity: 0; transform: scale(0.985) translateY(4px); }
+    to { opacity: 1; transform: scale(1) translateY(0); }
+}
+div.fixed.inset-0:not(.hidden) > div {
+    animation: suiteModalFadeIn 0.14s ease-out;
+}
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+    outline: 2px solid #2563eb;
+    outline-offset: 1px;
+}
