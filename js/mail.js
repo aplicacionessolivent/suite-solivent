@@ -582,6 +582,10 @@
 
         function openMailConfigModal() {
             document.getElementById('mailClientIdInput').value = getGmailClientId();
+            const sigChk = document.getElementById('mailSignatureEnabled');
+            const sigTxt = document.getElementById('mailSignatureText');
+            if (sigChk) sigChk.checked = localStorage.getItem(MAIL_SIG_ENABLED_KEY) === '1';
+            if (sigTxt) sigTxt.value = localStorage.getItem(MAIL_SIG_TEXT_KEY) || '';
             document.getElementById('mailConfigModal').classList.remove('hidden');
         }
 
@@ -596,6 +600,10 @@
                 return;
             }
             localStorage.setItem('solivent_gmail_client_id', val);
+            const sigChk = document.getElementById('mailSignatureEnabled');
+            const sigTxt = document.getElementById('mailSignatureText');
+            if (sigChk) localStorage.setItem(MAIL_SIG_ENABLED_KEY, sigChk.checked ? '1' : '0');
+            if (sigTxt) localStorage.setItem(MAIL_SIG_TEXT_KEY, sigTxt.value || '');
             gmailTokenClient = null;
             closeMailConfigModal();
             connectGoogleMailOAuth(true);
@@ -1182,7 +1190,9 @@
                         unread: isUnread,
                         starred: isStarred,
                         msgCount: msgs.length,
-                        hasAttachments: msgs.some(m => hasAnyAttachmentInParts(m.payload))
+                        labelIds: Array.from(new Set(msgs.flatMap(m => Array.isArray(m.labelIds) ? m.labelIds : []))),
+                        hasAttachments: msgs.some(m => hasAnyAttachmentInParts(m.payload)),
+                        attachmentTypes: getAttachmentTypesSummary(msgs)
                     };
                 }));
 
@@ -1217,7 +1227,8 @@
                 if (t.from) cacheEmailAddressesFromRaw(t.from);
                 if (t.to) cacheEmailAddressesFromRaw(t.to);
             });
-            listEl.innerHTML = currentMailThreads.map(t => {
+            const sortedThreads = getSortedMailThreads(currentMailThreads);
+            listEl.innerHTML = sortedThreads.map(t => {
                 const isSelected = activeMailThreadData && activeMailThreadData.id === t.id;
                 const party = (currentMailFolder === 'sent' || currentMailFolder === 'drafts')
                     ? `Para: ${extractSenderDisplay(t.to) || '(Borrador sin destinatario)'}`
@@ -1234,15 +1245,16 @@
                                 <button type="button" onclick="event.stopPropagation(); toggleStarThreadFromList('${escapeJs(t.id)}', ${!t.starred})" class="hover:text-amber-500 transition" title="${t.starred ? 'Quitar de destacados' : 'Destacar'}">
                                     <i class="${t.starred ? 'fa-solid fa-star text-amber-500' : 'fa-regular fa-star text-gray-300 dark:text-gray-600'}"></i>
                                 </button>
-                                ${t.hasAttachments ? '<i class="fa-solid fa-paperclip text-gray-400"></i>' : ''}
+                                ${renderThreadAttachmentTypeIcons(t)}
                                 <span>${formatMailShortDate(t.date)}</span>
                             </div>
                         </div>
                         <div class="text-xs truncate mt-0.5 ${t.unread ? 'font-bold text-gray-800 dark:text-gray-100' : 'text-gray-600 dark:text-gray-300'}">
                             ${escapeHtml(t.subject)}
                         </div>
-                        <div class="text-[11px] text-gray-400 truncate mt-0.5">
-                            ${escapeHtml(t.snippet)}
+                        <div class="flex items-center justify-between gap-2 mt-0.5">
+                            <div class="text-[11px] text-gray-400 truncate flex-1">${escapeHtml(t.snippet)}</div>
+                            ${renderThreadLabelDots(t)}
                         </div>
                     </div>
                 `;
@@ -1579,10 +1591,12 @@
             box.innerHTML = userIds.map(id => {
                 const lbl = gmailUserLabelsList.find(l => l.id === id);
                 if (!lbl) return '';
-                return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-200">
-                    <i class="fa-solid fa-tag text-[9px] text-brand-600"></i>
+                const cMap = getMailLabelColorsMap();
+                const col = cMap[id] || '#2563eb';
+                return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold text-white shadow-2xs" style="background-color: ${escapeHtml(col)};">
+                    <i class="fa-solid fa-tag text-[9px] opacity-85"></i>
                     <span>${escapeHtml(lbl.name)}</span>
-                    <button type="button" onclick="removeLabelFromCurrentThread('${escapeJs(id)}')" class="hover:text-red-500 ml-0.5" title="Quitar etiqueta">&times;</button>
+                    <button type="button" onclick="removeLabelFromCurrentThread('${escapeJs(id)}')" class="hover:opacity-75 ml-0.5 font-black" title="Quitar etiqueta">&times;</button>
                 </span>`;
             }).join('');
         }
@@ -1770,6 +1784,18 @@
             mailComposeAttachments = Array.isArray(prefill.attachments) ? [...prefill.attachments] : [];
             renderMailComposeAttachments();
 
+            const sigEnabled = localStorage.getItem(MAIL_SIG_ENABLED_KEY) === '1';
+            const sigVal = (localStorage.getItem(MAIL_SIG_TEXT_KEY) || '').trim();
+            if (sigEnabled && sigVal) {
+                const bodyEl = document.getElementById('mailComposeBody');
+                const edEl = document.getElementById('mailComposeBodyEditor');
+                if (bodyEl && !bodyEl.value.includes(sigVal)) {
+                    bodyEl.value = (bodyEl.value ? bodyEl.value + '\n\n--\n' : '\n\n--\n') + sigVal;
+                }
+                if (edEl && !edEl.innerText.includes(sigVal)) {
+                    edEl.innerHTML = (edEl.innerHTML || '') + '<br><br>--<br>' + plainTextToSimpleHtml(sigVal);
+                }
+            }
             document.getElementById('mailComposeModal').classList.remove('hidden');
         }
 
@@ -1794,19 +1820,58 @@
             showToast('Plantilla insertada');
         }
 
+        function estimateBase64Bytes(b64) {
+            if (!b64) return 0;
+            const len = b64.length;
+            const pad = b64.endsWith('==') ? 2 : (b64.endsWith('=') ? 1 : 0);
+            return Math.max(0, Math.floor((len * 3) / 4) - pad);
+        }
+
+        function getComposeAttIconClass(att) {
+            const name = String(att?.name || '').toLowerCase();
+            const mime = String(att?.mimeType || '').toLowerCase();
+            if (mime.includes('pdf') || name.endsWith('.pdf')) return 'fa-solid fa-file-pdf text-red-500';
+            if (mime.startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp)$/.test(name)) return 'fa-solid fa-file-image text-purple-500';
+            return 'fa-solid fa-paperclip text-brand-600';
+        }
+
         function renderMailComposeAttachments() {
             const container = document.getElementById('mailComposeAttachmentsList');
+            const totalEl = document.getElementById('mailComposeAttachmentsTotalSize');
             if (mailComposeAttachments.length === 0) {
                 container.innerHTML = 'Sin archivos adjuntos.';
+                if (totalEl) {
+                    totalEl.classList.add('hidden');
+                    totalEl.innerHTML = '';
+                }
                 return;
             }
-            container.innerHTML = mailComposeAttachments.map((att, idx) => `
+            let totalBytes = 0;
+            container.innerHTML = mailComposeAttachments.map((att, idx) => {
+                const sz = att.size || estimateBase64Bytes(att.base64);
+                totalBytes += sz;
+                return `
                 <span class="inline-flex items-center gap-1.5 px-2.5 py-1 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg text-gray-800 dark:text-gray-200 font-semibold">
-                    <i class="fa-solid fa-file-pdf text-brand-600"></i>
-                    <span class="truncate max-w-[180px]">${escapeHtml(att.name)}</span>
-                    <button type="button" onclick="removeMailComposeAttachment(${idx})" class="text-red-500 hover:text-red-700 ml-1"><i class="fa-solid fa-xmark"></i></button>
-                </span>
-            `).join('');
+                    <i class="${getComposeAttIconClass(att)}"></i>
+                    <span class="truncate max-w-[160px]" title="${escapeHtml(att.name)}">${escapeHtml(att.name)}</span>
+                    <span class="text-[10px] font-normal text-gray-400">(${formatFileSize(sz)})</span>
+                    <button type="button" onclick="removeMailComposeAttachment(${idx})" class="text-red-500 hover:text-red-700 ml-0.5"><i class="fa-solid fa-xmark"></i></button>
+                </span>`;
+            }).join('');
+            if (totalEl) {
+                const limitBytes = 25 * 1024 * 1024;
+                const over = totalBytes > limitBytes;
+                const warn = !over && totalBytes > 18 * 1024 * 1024;
+                totalEl.classList.remove('hidden');
+                totalEl.innerHTML = `
+                    <span class="${over ? 'text-red-600 dark:text-red-400 font-bold' : (warn ? 'text-amber-600 dark:text-amber-400' : 'text-gray-500 dark:text-gray-400')}">
+                        <i class="fa-solid ${over ? 'fa-triangle-exclamation' : 'fa-database'} mr-1"></i>
+                        Total adjuntos: <strong>${formatFileSize(totalBytes)}</strong> / 25 MB
+                        ${over ? ' — ¡Supera el límite de Gmail!' : ''}
+                    </span>
+                    <span class="text-[10px] text-gray-400">${mailComposeAttachments.length} archivo(s)</span>
+                `;
+            }
         }
 
         function removeMailComposeAttachment(idx) {
@@ -2017,6 +2082,23 @@
             }
             const threadId = document.getElementById('mailComposeThreadId').value.trim() || null;
 
+            // Aviso si el correo no lleva asunto
+            if (!subject.trim()) {
+                const sendNoSubj = (typeof suiteConfirm === 'function')
+                    ? await suiteConfirm('Este correo no tiene asunto.\n\n¿Quieres enviarlo de todas formas?', { title: '¿Enviar sin asunto?', okText: 'Enviar igual' })
+                    : confirm('Este correo no tiene asunto. ¿Quieres enviarlo de todas formas?');
+                if (!sendNoSubj) return;
+            }
+
+            // Aviso si el texto menciona "adjunto" pero no hay ningún archivo adjunto
+            const mentionsAttachment = /\badjunt(o|os|a|as|amos|ando|ar)\b/i.test(`${subject} ${plainBody}`);
+            if (mentionsAttachment && (!mailComposeAttachments || mailComposeAttachments.length === 0)) {
+                const proceed = (typeof suiteConfirm === 'function')
+                    ? await suiteConfirm('El mensaje menciona la palabra "adjunto", pero no lleva ningún archivo adjunto.\n\n¿Quieres enviarlo de todas formas?', { title: '¿Enviar sin adjuntos?', okText: 'Enviar igual' })
+                    : confirm('El mensaje menciona "adjunto", pero no lleva ningún archivo adjunto. ¿Enviar igual?');
+                if (!proceed) return;
+            }
+
             const btn = document.getElementById('btnSendSuiteMail');
             const origHtml = btn.innerHTML;
             btn.disabled = true;
@@ -2040,6 +2122,19 @@
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(payload)
                 });
+
+                if (threadId) {
+                    // Garantizar que el hilo permanezca visible en Recibidos (INBOX) tras responder
+                    await gmailApiFetch(`/threads/${threadId}/modify`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ addLabelIds: ['INBOX'] })
+                    }).catch(() => {});
+                    // Invalidar caché para mostrar nuestra respuesta al instante
+                    if (typeof mailThreadCache !== 'undefined' && mailThreadCache) {
+                        mailThreadCache.delete(threadId);
+                    }
+                }
 
                 cacheEmailAddressesFromRaw(to);
                 if (cc) cacheEmailAddressesFromRaw(cc);
@@ -2439,3 +2534,321 @@
             } catch (e) {}
             syncMailComposeEditorToTextarea();
         }
+
+        // --- Mejoras v38: Limpiar buscador, Borradores y Firma opcional ---
+        const MAIL_SIG_ENABLED_KEY = 'solivent_gmail_sig_enabled_v1';
+        const MAIL_SIG_TEXT_KEY = 'solivent_gmail_sig_text_v1';
+
+        function toggleMailSearchClearBtn() {
+            const inp = document.getElementById('mailSearchInput');
+            const btn = document.getElementById('btnClearMailSearch');
+            if (inp && btn) btn.classList.toggle('hidden', !inp.value);
+        }
+
+        function clearMailSearchInput() {
+            const inp = document.getElementById('mailSearchInput');
+            if (inp) inp.value = '';
+            toggleMailSearchClearBtn();
+            currentMailQuery = '';
+            const meta = MAIL_FOLDERS_META[currentMailFolder] || MAIL_FOLDERS_META.inbox;
+            const hdr = document.getElementById('mailListHeaderTitle');
+            if (hdr) hdr.innerText = meta.label;
+            loadMailThreads(false);
+        }
+
+        async function saveSuiteMailDraft() {
+            const to = (document.getElementById('mailComposeTo')?.value || '').trim();
+            const cc = (document.getElementById('mailComposeCc')?.value || '').trim();
+            const subject = (document.getElementById('mailComposeSubject')?.value || '').trim();
+            const editorEl = document.getElementById('mailComposeBodyEditor');
+            if (editorEl) syncMailComposeEditorToTextarea();
+            const plainBody = document.getElementById('mailComposeBody')?.value || '';
+            const htmlBody = editorEl ? editorEl.innerHTML.trim() : '';
+            const threadId = document.getElementById('mailComposeThreadId')?.value.trim() || null;
+
+            const btn = document.getElementById('btnSaveMailDraft');
+            const origHtml = btn ? btn.innerHTML : '';
+            if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Guardando...'; }
+
+            try {
+                const rawMime = buildRawMimeMessage({
+                    to: to || '',
+                    cc,
+                    subject: subject || '(Sin asunto)',
+                    plainBody,
+                    htmlBody,
+                    inReplyTo: activeComposeInReplyTo,
+                    attachments: mailComposeAttachments
+                });
+                const messageObj = { raw: utf8StringToBase64Url(rawMime) };
+                if (threadId) messageObj.threadId = threadId;
+
+                await gmailApiFetch('/drafts', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ message: messageObj })
+                });
+                showToast('Borrador guardado en Gmail');
+                closeSuiteMailCompose();
+                if (activeTabKey === 'mail' && currentMailFolder === 'drafts') {
+                    loadMailThreads(false);
+                }
+            } catch (err) {
+                showToast('No se pudo guardar el borrador: ' + (err.message || err));
+            } finally {
+                if (btn) { btn.disabled = false; btn.innerHTML = origHtml; }
+            }
+        }
+
+        // --- Mejoras v39: Ordenación de correos y Gestor de etiquetas con colores ---
+        const MAIL_SORT_ORDER_KEY = 'solivent_mail_sort_order_v1';
+        const MAIL_LABEL_COLORS_KEY = 'solivent_mail_label_colors_v1';
+
+        function getMailSortOrder() {
+            return localStorage.getItem(MAIL_SORT_ORDER_KEY) || 'date_desc';
+        }
+
+        function changeMailSortOrder(orderVal) {
+            const val = orderVal || 'date_desc';
+            localStorage.setItem(MAIL_SORT_ORDER_KEY, val);
+            renderMailThreadsList();
+        }
+
+        function getSortedMailThreads(threads) {
+            const list = Array.isArray(threads) ? [...threads] : [];
+            const order = getMailSortOrder();
+            const sel = document.getElementById('mailSortOrderSelect');
+            if (sel && sel.value !== order) sel.value = order;
+
+            list.sort((a, b) => {
+                if (order === 'date_asc') {
+                    return new Date(a.date || 0).getTime() - new Date(b.date || 0).getTime();
+                }
+                if (order === 'sender_asc' || order === 'sender_desc') {
+                    const sa = extractSenderDisplay(a.from || a.to || '').toLowerCase();
+                    const sb = extractSenderDisplay(b.from || b.to || '').toLowerCase();
+                    return order === 'sender_asc' ? sa.localeCompare(sb, 'es') : sb.localeCompare(sa, 'es');
+                }
+                if (order === 'subject_asc' || order === 'subject_desc') {
+                    const ua = String(a.subject || '').toLowerCase();
+                    const ub = String(b.subject || '').toLowerCase();
+                    return order === 'subject_asc' ? ua.localeCompare(ub, 'es') : ub.localeCompare(ua, 'es');
+                }
+                if (order === 'unread_first') {
+                    if (Boolean(a.unread) !== Boolean(b.unread)) return a.unread ? -1 : 1;
+                    return new Date(b.date || 0).getTime() - new Date(a.date || 0).getTime();
+                }
+                // default: date_desc
+                return new Date(b.date || 0).getTime() - new Date(a.date || 0).getTime();
+            });
+            return list;
+        }
+
+        function getMailLabelColorsMap() {
+            try {
+                return JSON.parse(localStorage.getItem(MAIL_LABEL_COLORS_KEY) || '{}') || {};
+            } catch (e) {
+                return {};
+            }
+        }
+
+        function saveMailLabelColor(labelId, hexColor) {
+            const map = getMailLabelColorsMap();
+            if (hexColor) map[labelId] = hexColor;
+            else delete map[labelId];
+            localStorage.setItem(MAIL_LABEL_COLORS_KEY, JSON.stringify(map));
+            renderMailLabelsManagerList();
+            if (typeof activeMailThreadData !== 'undefined' && activeMailThreadData) {
+                renderActiveThreadLabelBadges();
+            }
+            if (typeof showToast === 'function') showToast('Color de etiqueta guardado');
+        }
+
+        function openMailLabelsManagerModal() {
+            renderMailLabelsManagerList();
+            const modal = document.getElementById('mailLabelsManagerModal');
+            if (modal) modal.classList.remove('hidden');
+        }
+
+        function closeMailLabelsManagerModal() {
+            const modal = document.getElementById('mailLabelsManagerModal');
+            if (modal) modal.classList.add('hidden');
+        }
+
+        function renderMailLabelsManagerList() {
+            const box = document.getElementById('mailMgrLabelsList');
+            if (!box) return;
+            const colorsMap = getMailLabelColorsMap();
+            if (!Array.isArray(gmailUserLabelsList) || gmailUserLabelsList.length === 0) {
+                box.innerHTML = '<div class="p-4 text-center text-xs text-gray-400">No hay etiquetas personalizadas todavía. Crea una arriba.</div>';
+                return;
+            }
+            box.innerHTML = gmailUserLabelsList.map(lbl => {
+                const col = colorsMap[lbl.id] || '#2563eb';
+                return `
+                    <div class="flex items-center justify-between gap-2 px-3 py-2.5 text-xs hover:bg-gray-50 dark:hover:bg-gray-700/40">
+                        <div class="flex items-center gap-2.5 min-w-0 flex-1">
+                            <input type="color" value="${escapeHtml(col)}" onchange="saveMailLabelColor('${escapeJs(lbl.id)}', this.value)" title="Cambiar color" class="w-6 h-6 rounded border border-gray-300 dark:border-gray-600 cursor-pointer bg-transparent p-0 flex-shrink-0">
+                            <span class="font-bold text-gray-800 dark:text-gray-100 truncate">${escapeHtml(lbl.name)}</span>
+                        </div>
+                        <div class="flex items-center gap-1 flex-shrink-0">
+                            <button type="button" onclick="renameMailLabelFromManager('${escapeJs(lbl.id)}')" class="p-1.5 text-gray-500 hover:text-brand-600 rounded-lg transition" title="Renombrar"><i class="fa-solid fa-pen"></i></button>
+                            <button type="button" onclick="deleteMailLabelFromManager('${escapeJs(lbl.id)}')" class="p-1.5 text-gray-400 hover:text-red-500 rounded-lg transition" title="Eliminar"><i class="fa-solid fa-trash-can"></i></button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        async function submitNewMailLabelFromManager(e) {
+            e.preventDefault();
+            const nameInp = document.getElementById('mailMgrNewLabelName');
+            const colorInp = document.getElementById('mailMgrNewLabelColor');
+            const cleanName = (nameInp?.value || '').trim();
+            const chosenColor = (colorInp?.value || '#2563eb').trim();
+            if (!cleanName) return;
+            try {
+                const created = await gmailApiFetch('/labels', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        name: cleanName,
+                        labelListVisibility: 'labelShow',
+                        messageListVisibility: 'show'
+                    })
+                });
+                if (created && created.id) {
+                    const map = getMailLabelColorsMap();
+                    map[created.id] = chosenColor;
+                    localStorage.setItem(MAIL_LABEL_COLORS_KEY, JSON.stringify(map));
+                }
+                if (nameInp) nameInp.value = '';
+                await loadGmailUserLabels();
+                renderMailLabelsManagerList();
+                showToast(`Etiqueta "${cleanName}" creada`);
+            } catch (err) {
+                showToast('No se pudo crear la etiqueta: ' + (err.message || err));
+            }
+        }
+
+        async function renameMailLabelFromManager(labelId) {
+            const lblObj = gmailUserLabelsList.find(l => l.id === labelId);
+            if (!lblObj) return;
+            const newName = (typeof suitePrompt === 'function')
+                ? await suitePrompt(`Nuevo nombre para la etiqueta "${lblObj.name}":`, lblObj.name, { title: 'Renombrar etiqueta', okText: 'Guardar' })
+                : prompt(`Nuevo nombre para la etiqueta "${lblObj.name}":`, lblObj.name);
+            if (!newName || !newName.trim() || newName.trim() === lblObj.name) return;
+            const cleanName = newName.trim();
+            try {
+                await gmailApiFetch(`/labels/${encodeURIComponent(labelId)}`, {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ name: cleanName })
+                });
+                await loadGmailUserLabels();
+                renderMailLabelsManagerList();
+                if (activeMailThreadData) renderActiveThreadLabelBadges();
+                showToast(`Etiqueta renombrada a "${cleanName}"`);
+            } catch (err) {
+                showToast('No se pudo renombrar: ' + (err.message || err));
+            }
+        }
+
+        async function deleteMailLabelFromManager(labelId) {
+            const lblObj = gmailUserLabelsList.find(l => l.id === labelId);
+            const lblName = lblObj ? lblObj.name : 'seleccionada';
+            const ok = (typeof suiteConfirm === 'function')
+                ? await suiteConfirm(`¿Eliminar la etiqueta "${lblName}" de Gmail?\n\n(Los correos que tenían esta etiqueta NO se borrarán).`, { title: 'Eliminar etiqueta', okText: 'Eliminar', danger: true })
+                : confirm(`¿Eliminar la etiqueta "${lblName}"?`);
+            if (!ok) return;
+            try {
+                await gmailApiFetch(`/labels/${encodeURIComponent(labelId)}`, { method: 'DELETE' });
+                const map = getMailLabelColorsMap();
+                delete map[labelId];
+                localStorage.setItem(MAIL_LABEL_COLORS_KEY, JSON.stringify(map));
+                if (activeMailThreadData && Array.isArray(activeMailThreadData.labelIds)) {
+                    activeMailThreadData.labelIds = activeMailThreadData.labelIds.filter(id => id !== labelId);
+                    renderActiveThreadLabelBadges();
+                }
+                await loadGmailUserLabels();
+                renderMailLabelsManagerList();
+                showToast(`Etiqueta "${lblName}" eliminada`);
+            } catch (err) {
+                showToast('No se pudo eliminar: ' + (err.message || err));
+            }
+        }
+
+        // --- Mejoras v40: Marcar todos leídos, puntitos de etiquetas clicables e iconos PDF/Imagen ---
+        function getAttachmentTypesSummary(msgs) {
+            let hasPdf = false;
+            let hasImage = false;
+            let hasOther = false;
+            const walk = (payload) => {
+                if (!payload) return;
+                if (payload.filename && payload.body && payload.body.attachmentId) {
+                    const name = String(payload.filename || '').toLowerCase();
+                    const mime = String(payload.mimeType || '').toLowerCase();
+                    if (mime.includes('pdf') || name.endsWith('.pdf')) hasPdf = true;
+                    else if (mime.startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp)$/.test(name)) hasImage = true;
+                    else hasOther = true;
+                }
+                if (Array.isArray(payload.parts)) payload.parts.forEach(walk);
+            };
+            (msgs || []).forEach(m => walk(m.payload));
+            return { hasPdf, hasImage, hasOther };
+        }
+
+        function renderThreadAttachmentTypeIcons(t) {
+            if (!t || !t.hasAttachments) return '';
+            const types = t.attachmentTypes || {};
+            const icons = [];
+            if (types.hasPdf) icons.push('<i class="fa-solid fa-file-pdf text-red-500" title="Contiene PDF"></i>');
+            if (types.hasImage) icons.push('<i class="fa-solid fa-file-image text-purple-500" title="Contiene imagen"></i>');
+            if (types.hasOther || icons.length === 0) icons.push('<i class="fa-solid fa-paperclip text-gray-400" title="Contiene adjunto"></i>');
+            return `<span class="inline-flex items-center gap-0.5">${icons.join('')}</span>`;
+        }
+
+        function renderThreadLabelDots(t) {
+            if (!t || !Array.isArray(t.labelIds) || !Array.isArray(gmailUserLabelsList) || gmailUserLabelsList.length === 0) return '';
+            const cMap = (typeof getMailLabelColorsMap === 'function') ? getMailLabelColorsMap() : {};
+            const userIds = t.labelIds.filter(id => gmailUserLabelsList.some(l => l.id === id));
+            if (userIds.length === 0) return '';
+            return `<div class="flex items-center gap-1 flex-shrink-0">` + userIds.slice(0, 4).map(id => {
+                const lbl = gmailUserLabelsList.find(l => l.id === id);
+                const col = cMap[id] || '#2563eb';
+                const lblName = lbl ? lbl.name : 'Etiqueta';
+                return `<button type="button" onclick="event.stopPropagation(); filterMailByLabelDot('${escapeJs(id)}')" title="Filtrar por: ${escapeHtml(lblName)}" class="w-2.5 h-2.5 rounded-full border border-white/80 dark:border-gray-800 shadow-2xs hover:scale-125 transition" style="background-color: ${escapeHtml(col)};"></button>`;
+            }).join('') + (userIds.length > 4 ? `<span class="text-[9px] text-gray-400 font-bold">+${userIds.length - 4}</span>` : '') + `</div>`;
+        }
+
+        function filterMailByLabelDot(labelId) {
+            const sel = document.getElementById('mailUserLabelFilterSelect');
+            if (sel) sel.value = labelId;
+            onSelectMailUserLabelFilter(labelId);
+        }
+
+        async function markAllVisibleMailThreadsRead() {
+            const unread = (currentMailThreads || []).filter(t => t.unread);
+            if (unread.length === 0) {
+                showToast('No hay correos sin leer en la vista actual');
+                return;
+            }
+            const ok = (typeof suiteConfirm === 'function')
+                ? await suiteConfirm(`¿Marcar como leídos los ${unread.length} correo(s) sin leer de esta lista?`, { title: 'Marcar todos como leídos', okText: 'Marcar leídos' })
+                : confirm(`¿Marcar como leídos los ${unread.length} correo(s) sin leer de esta lista?`);
+            if (!ok) return;
+            try {
+                await Promise.allSettled(unread.map(t => gmailApiFetch(`/threads/${t.id}/modify`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ removeLabelIds: ['UNREAD'] })
+                })));
+                currentMailThreads = currentMailThreads.map(t => ({ ...t, unread: false }));
+                renderMailThreadsList();
+                refreshHomeMailBadge();
+                showToast(`${unread.length} correo(s) marcados como leídos`);
+            } catch (err) {
+                showToast('Error al marcar como leídos: ' + (err.message || err));
+            }
+        }
+
