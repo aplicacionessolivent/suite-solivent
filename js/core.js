@@ -2418,3 +2418,93 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs
                 }).join('');
         }
 
+
+
+        // =========================================================================
+        // MEJORAS v54: FAVORITOS EN CABECERA, ATAJO GLOBAL ESC Y AVISO CARPETAS
+        // =========================================================================
+        function renderModuleNavFavoritesBar() {
+            const bar = document.getElementById('moduleNavFavoritesBar');
+            if (!bar) return;
+            const favKeys = (typeof getHomeFavorites === 'function') ? getHomeFavorites() : [];
+            const validFavs = favKeys
+                .map(k => (typeof MODULE_CONFIG !== 'undefined' ? MODULE_CONFIG.find(m => m.key === k) : null))
+                .filter(m => m && ((typeof isModuleAllowedForActiveUser === 'function') ? isModuleAllowedForActiveUser(m.key) : true));
+
+            if (validFavs.length === 0) {
+                bar.classList.add('hidden');
+                bar.innerHTML = '';
+                return;
+            }
+            bar.classList.remove('hidden');
+            bar.innerHTML = validFavs.map(m => {
+                const isActive = (typeof activeTabKey !== 'undefined' && activeTabKey === m.key);
+                const shortLabel = m.label.split(' ')[0];
+                return `<button type="button" onclick="switchTab('${escapeJs(m.key)}')" title="${escapeHtml(m.label)}" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition flex items-center gap-1.5 ${isActive ? 'bg-brand-600 text-white shadow-xs' : 'bg-gray-50 hover:bg-brand-50 dark:bg-gray-700/60 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-200 border border-gray-200 dark:border-gray-600'}">
+                    <i class="${m.icon} ${isActive ? '' : 'text-brand-600 dark:text-brand-400'}"></i>
+                    <span class="hidden md:inline">${escapeHtml(shortLabel)}</span>
+                </button>`;
+            }).join('');
+        }
+
+        // Atajo global Escape: cierra el modal visible con mayor prioridad (z-index)
+        document.addEventListener('keydown', (e) => {
+            if (e.key !== 'Escape') return;
+            const openModals = Array.from(document.querySelectorAll('div.fixed.inset-0:not(.hidden)'));
+            if (openModals.length === 0) return;
+
+            const getZ = (el) => {
+                const z = parseInt(window.getComputedStyle(el).zIndex, 10);
+                return Number.isFinite(z) ? z : 0;
+            };
+            openModals.sort((a, b) => getZ(b) - getZ(a));
+            const top = openModals[0];
+            if (!top || !top.id) return;
+
+            if (top.id === 'suiteDialogModal' && typeof closeSuiteDialog === 'function') { closeSuiteDialog(null); return; }
+            if (top.id === 'globalSearchModal' && typeof closeGlobalSearchModal === 'function') { closeGlobalSearchModal(); return; }
+            if (top.id === 'mailComposeModal' && typeof closeSuiteMailCompose === 'function') { closeSuiteMailCompose(); return; }
+            if (top.id === 'quickMessageModal' && typeof closeQuickMessageModal === 'function') { closeQuickMessageModal(); return; }
+            if (top.id === 'noteModal' && typeof closeNoteModal === 'function') { closeNoteModal(); return; }
+            if (top.id === 'contactModal' && typeof closeContactModal === 'function') { closeContactModal(); return; }
+            if (top.id === 'platformModal' && typeof closePlatformModal === 'function') { closePlatformModal(); return; }
+            if (top.id === 'groupModal' && typeof closeGroupModal === 'function') { closeGroupModal(); return; }
+            if (top.id === 'fcPdfViewerModal' && typeof closeFacturaPdfViewer === 'function') { closeFacturaPdfViewer(); return; }
+            if (top.id === 'projectDetailModal' && typeof closeProjectDetailModal === 'function') { closeProjectDetailModal(); return; }
+            if (top.id === 'projectFormModal' && typeof closeProjectFormModal === 'function') { closeProjectFormModal(); return; }
+            if (top.id === 'homeFolderViewerModal' && typeof closeHomeFolderViewerModal === 'function') { closeHomeFolderViewerModal(); return; }
+            if (top.id === 'homeCustomItemModal' && typeof closeHomeCustomItemModal === 'function') { closeHomeCustomItemModal(); return; }
+
+            top.classList.add('hidden');
+        });
+
+        // Ampliar updateGlobalSyncBadge para avisar si Proyectos o Facturas de Compra tienen carpeta desconectada
+        const _origUpdateGlobalSyncBadge = (typeof updateGlobalSyncBadge === 'function') ? updateGlobalSyncBadge : null;
+        if (_origUpdateGlobalSyncBadge) {
+            updateGlobalSyncBadge = function() {
+                _origUpdateGlobalSyncBadge();
+                const badge = document.getElementById('suiteGlobalSyncBadge');
+                const dot = document.getElementById('suiteGlobalSyncDot');
+                const txt = document.getElementById('suiteGlobalSyncText');
+                if (!badge || !dot || !txt || !navigator.onLine) return;
+                const prjDisc = (typeof prjRootDirHandle !== 'undefined' && !prjRootDirHandle);
+                const fcDisc = (typeof fcRootDirHandle !== 'undefined' && !fcRootDirHandle);
+                const prjAllowed = (typeof isModuleAllowedForActiveUser === 'function') ? isModuleAllowedForActiveUser('proyectos') : true;
+                const fcAllowed = (typeof isModuleAllowedForActiveUser === 'function') ? isModuleAllowedForActiveUser('facturas_compra') : true;
+                if ((prjDisc && prjAllowed) || (fcDisc && fcAllowed)) {
+                    const missing = [];
+                    if (prjDisc && prjAllowed) missing.push('Proyectos');
+                    if (fcDisc && fcAllowed) missing.push('Facturas');
+                    badge.title = 'Carpeta de servidor pendiente de vincular en: ' + missing.join(', ');
+                }
+            };
+        }
+
+        // Actualizar barra de favoritos al cambiar de módulo
+        const _origSwitchTabV54 = (typeof switchTab === 'function') ? switchTab : null;
+        if (_origSwitchTabV54) {
+            switchTab = function(tabKey) {
+                _origSwitchTabV54(tabKey);
+                renderModuleNavFavoritesBar();
+            };
+        }

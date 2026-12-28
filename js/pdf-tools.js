@@ -2536,3 +2536,45 @@ REGLAS:
                 btn.innerHTML = origHtml;
             }
         }
+
+
+        window.lastCompressedPdfBytes = null;
+
+        async function printMergedPdfDirect() {
+            if (typeof filesList === 'undefined' || filesList.length === 0) return;
+            const btn = document.getElementById('mergePrintBtn');
+            const origHtml = btn ? btn.innerHTML : '';
+            if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> <span>Preparando...</span>'; }
+            try {
+                const { PDFDocument } = window.PDFLib;
+                const mergedPdf = await PDFDocument.create();
+                for (let i = 0; i < filesList.length; i++) {
+                    const item = filesList[i];
+                    const pdfToCopy = await PDFDocument.load(item.arrayBuffer.slice(0), { ignoreEncryption: true });
+                    const copiedPages = await mergedPdf.copyPages(pdfToCopy, pdfToCopy.getPageIndices());
+                    copiedPages.forEach((page) => mergedPdf.addPage(page));
+                }
+                const mergedPdfBytes = await mergedPdf.save();
+                let fileName = (document.getElementById('outputFileName')?.value || 'documento_combinado').trim();
+                if (!fileName.toLowerCase().endsWith('.pdf')) fileName += '.pdf';
+                if (typeof printPdfBytesDirectly === 'function') {
+                    printPdfBytesDirectly(mergedPdfBytes, fileName);
+                }
+            } catch (err) {
+                console.error(err);
+                showToast('Error al preparar la impresión de los PDFs');
+            } finally {
+                if (btn) { btn.disabled = false; btn.innerHTML = origHtml; }
+            }
+        }
+
+        function printCompressedPdfDirect() {
+            if (!window.lastCompressedPdfBytes) {
+                showToast('Primero optimiza el PDF para poder imprimirlo');
+                return;
+            }
+            const outName = (activeCompressFile ? activeCompressFile.name.replace(/\.[^/.]+$/, '') : 'documento') + '_optimizado.pdf';
+            if (typeof printPdfBytesDirectly === 'function') {
+                printPdfBytesDirectly(window.lastCompressedPdfBytes, outName);
+            }
+        }

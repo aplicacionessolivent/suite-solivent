@@ -91,11 +91,14 @@
     <!-- Main Container -->
     <main class="flex-1 max-w-6xl w-full mx-auto p-4 md:p-6 flex flex-col space-y-6">
 
-        <!-- Barra de retorno y título del módulo -->
-        <div id="moduleNavHeader" class="hidden flex items-center justify-between bg-white dark:bg-gray-800 p-3 rounded-xl border border-gray-200 dark:border-gray-700 shadow-sm">
-            <button onclick="goToHome()" class="px-3.5 py-2 bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600 text-gray-800 dark:text-gray-100 text-xs font-bold rounded-lg transition flex items-center gap-2">
-                <i class="fa-solid fa-house"></i> Volver al Menú Principal
-            </button>
+        <!-- Barra de retorno, favoritos rápidos y título del módulo -->
+        <div id="moduleNavHeader" class="hidden flex flex-wrap items-center justify-between gap-2 bg-white dark:bg-gray-800 p-3 rounded-xl border border-gray-200 dark:border-gray-700 shadow-sm">
+            <div class="flex flex-wrap items-center gap-2">
+                <button onclick="goToHome()" class="px-3.5 py-2 bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600 text-gray-800 dark:text-gray-100 text-xs font-bold rounded-lg transition flex items-center gap-2">
+                    <i class="fa-solid fa-house"></i> Volver al Menú Principal
+                </button>
+                <div id="moduleNavFavoritesBar" class="hidden flex flex-wrap items-center gap-1 pl-2 border-l border-gray-200 dark:border-gray-700"></div>
+            </div>
             <div id="moduleNavTitle" class="text-sm font-bold text-gray-700 dark:text-gray-300 flex items-center gap-2"></div>
         </div>
 
@@ -612,8 +615,12 @@
                             </div>
                         </div>
 
-                        <div class="flex gap-2">
-                            <button id="mergeBtn" class="flex-1 py-3 bg-brand-600 hover:bg-brand-700 text-white font-semibold rounded-xl transition shadow-lg flex items-center justify-center space-x-2">
+                        <div class="flex flex-wrap gap-2">
+                            <button type="button" id="mergePrintBtn" onclick="printMergedPdfDirect()" class="flex-1 min-w-[180px] py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-xl transition shadow-lg flex items-center justify-center space-x-2" title="Combinar y abrir directamente el cuadro de impresión">
+                                <i class="fa-solid fa-print"></i>
+                                <span>Combinar e Imprimir</span>
+                            </button>
+                            <button id="mergeBtn" class="flex-1 min-w-[200px] py-3 bg-brand-600 hover:bg-brand-700 text-white font-semibold rounded-xl transition shadow-lg flex items-center justify-center space-x-2">
                                 <i class="fa-solid fa-file-pdf"></i>
                                 <span>Combinar y Guardar como PDF</span>
                             </button>
@@ -708,9 +715,14 @@
                             <i class="fa-solid fa-circle-check text-green-600 text-base"></i>
                             <span>Original: <strong id="resOrigSize">--</strong> → Optimizado: <strong id="resOptSize">--</strong> (<span id="resPercent">--</span>)</span>
                         </div>
-                        <a id="compressDownloadLink" class="px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white rounded-lg font-bold shadow-xs flex items-center gap-1.5 transition">
-                            <i class="fa-solid fa-file-pdf"></i> Guardar como PDF
-                        </a>
+                        <div class="flex items-center gap-2">
+                            <button type="button" onclick="printCompressedPdfDirect()" class="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-bold shadow-xs flex items-center gap-1.5 transition" title="Imprimir directamente el PDF optimizado">
+                                <i class="fa-solid fa-print"></i> Imprimir
+                            </button>
+                            <a id="compressDownloadLink" class="px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white rounded-lg font-bold shadow-xs flex items-center gap-1.5 transition">
+                                <i class="fa-solid fa-file-pdf"></i> Guardar como PDF
+                            </a>
+                        </div>
                     </div>
 
                     <button type="button" id="btnRunCompress" onclick="executePdfCompression()" class="w-full py-3 bg-brand-600 hover:bg-brand-700 text-white text-xs sm:text-sm font-bold rounded-xl transition shadow-lg flex items-center justify-center gap-2">

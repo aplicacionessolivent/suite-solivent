@@ -1824,8 +1824,22 @@
             document.getElementById('mailComposeModal').classList.remove('hidden');
         }
 
-        function closeSuiteMailCompose() {
-            document.getElementById('mailComposeModal').classList.add('hidden');
+        function closeSuiteMailCompose(force = false) {
+            const modal = document.getElementById('mailComposeModal');
+            if (!modal || modal.classList.contains('hidden')) return;
+            if (!force) {
+                const ed = document.getElementById('mailComposeBodyEditor');
+                if (ed) syncMailComposeEditorToTextarea();
+                const bodyTxt = (document.getElementById('mailComposeBody')?.value || '').trim();
+                const subjTxt = (document.getElementById('mailComposeSubject')?.value || '').trim();
+                const hasAtts = typeof mailComposeAttachments !== 'undefined' && Array.isArray(mailComposeAttachments) && mailComposeAttachments.length > 0;
+                if (bodyTxt || subjTxt || hasAtts) {
+                    if (!confirm('¿Cerrar el correo sin enviar?\n\nSe perderán los cambios que no hayas guardado como borrador.')) {
+                        return;
+                    }
+                }
+            }
+            modal.classList.add('hidden');
         }
 
         function applyQuickTemplateToCompose() {
@@ -2163,7 +2177,7 @@
 
                 cacheEmailAddressesFromRaw(to);
                 if (cc) cacheEmailAddressesFromRaw(cc);
-                closeSuiteMailCompose();
+                closeSuiteMailCompose(true);
                 showToast('¡Correo enviado desde Google Workspace!');
                 if (activeTabKey === 'mail') {
                     loadMailThreads(false);
@@ -2614,7 +2628,7 @@
                     body: JSON.stringify({ message: messageObj })
                 });
                 showToast('Borrador guardado en Gmail');
-                closeSuiteMailCompose();
+                closeSuiteMailCompose(true);
                 if (activeTabKey === 'mail' && currentMailFolder === 'drafts') {
                     loadMailThreads(false);
                 }
