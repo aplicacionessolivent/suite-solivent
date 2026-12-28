@@ -476,7 +476,7 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs
                 return;
             }
             if (key === 'quick_messages') {
-                if (typeof openQuickMessagesModal === 'function') openQuickMessagesModal();
+                if (typeof openQuickMessageModal === 'function') openQuickMessageModal();
                 return;
             }
             if (key === 'mail') {
