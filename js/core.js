@@ -167,7 +167,7 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs
             const customLinks = (typeof getHomeCustomItems === 'function' ? getHomeCustomItems() : []);
             const withCustom = [...HOME_MODULES_DEFAULT, ...customLinks].map(m => {
                 const c = customTexts[m.key];
-                return c ? { ...m, label: c.label || m.label, sub: (c.sub !== undefined ? c.sub : m.sub), color: c.color || 'default' } : { ...m, color: 'default' };
+                return c ? { ...m, label: c.label || m.label, sub: (c.sub !== undefined ? c.sub : m.sub), color: c.color || m.color || 'default' } : { ...m, color: m.color || 'default' };
             });
 
             const saved = localStorage.getItem('solivent_home_order');
