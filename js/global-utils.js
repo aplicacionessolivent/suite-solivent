@@ -362,6 +362,35 @@
                 }
             }
 
+            // 9. Accesos directos y Carpetas contenedoras personalizadas (v48)
+            if (typeof flattenAllHomeCustomItems === 'function' && (modFilter === 'ALL' || modFilter === 'home_custom')) {
+                const customMatches = flattenAllHomeCustomItems().filter(({ item, folderPath }) =>
+                    [item.label, item.sub, item.url, folderPath].some(v => v && String(v).toLowerCase().includes(q))
+                );
+                if (customMatches.length > 0) {
+                    sections.push(`
+                        <div class="space-y-1.5">
+                            <div class="text-[11px] font-bold uppercase text-amber-600 dark:text-amber-400 flex items-center gap-1.5"><i class="fa-solid fa-link"></i> Accesos Directos y Carpetas (${customMatches.length})</div>
+                            ${customMatches.slice(0, 6).map(({ item, folderPath }) => {
+                                const isFolder = item.type === 'folder';
+                                const isWeb = !isFolder && typeof isWebUrl === 'function' && isWebUrl(item.url);
+                                const actionJs = isFolder
+                                    ? `closeGlobalSearchModal(); goToHome(); openHomeFolderViewerModal('${escapeJs(item.key)}');`
+                                    : `closeGlobalSearchModal(); triggerCustomTargetAction('${escapeJs(item.url)}', '${escapeJs(item.label)}');`;
+                                return `
+                                <div class="flex items-center justify-between gap-2 p-2.5 bg-gray-50 dark:bg-gray-700/40 rounded-xl border border-gray-200 dark:border-gray-600">
+                                    <div class="min-w-0 flex-1">
+                                        <div class="font-bold text-gray-900 dark:text-white truncate">${escapeHtml(item.label)} ${folderPath ? `<span class="text-[10px] font-normal text-gray-400">· en ${escapeHtml(folderPath)}</span>` : ''}</div>
+                                        <div class="text-[11px] text-gray-500 font-mono truncate">${escapeHtml(isFolder ? 'Carpeta contenedora' : (item.url || item.sub || ''))}</div>
+                                    </div>
+                                    <button type="button" onclick="${actionJs}" class="px-2.5 py-1 bg-brand-600 hover:bg-brand-700 text-white rounded-lg font-bold text-[10px] flex-shrink-0">${isFolder ? 'Abrir carpeta' : (isWeb ? 'Abrir web' : 'Copiar ruta')}</button>
+                                </div>`;
+                            }).join('')}
+                        </div>
+                    `);
+                }
+            }
+
             container.innerHTML = sections.length > 0
                 ? sections.join('')
                 : `<div class="text-center py-8 text-gray-400">No se han encontrado coincidencias para <strong>"${escapeHtml(q)}"</strong>${modFilter !== 'ALL' ? ' en este filtro de módulo' : ' en ningún módulo'}.</div>`;

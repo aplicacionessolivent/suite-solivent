@@ -2068,7 +2068,12 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs
             showToast('Elemento eliminado');
         }
 
-        function openHomeFolderViewerModal(folderKey) {
+        function openHomeFolderViewerModal(folderKey, pushParent = false) {
+            if (pushParent && activeHomeFolderKey && activeHomeFolderKey !== folderKey) {
+                homeFolderNavStack.push(activeHomeFolderKey);
+            } else if (!pushParent) {
+                homeFolderNavStack = [];
+            }
             activeHomeFolderKey = folderKey;
             renderHomeFolderViewerModal(folderKey);
             document.getElementById('homeFolderViewerModal').classList.remove('hidden');
@@ -2076,12 +2081,13 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs
 
         function closeHomeFolderViewerModal() {
             activeHomeFolderKey = null;
+            homeFolderNavStack = [];
             document.getElementById('homeFolderViewerModal').classList.add('hidden');
         }
 
-        function openAddInsideCurrentFolder() {
+        function openAddInsideCurrentFolder(defaultType = 'link') {
             if (!activeHomeFolderKey) return;
-            openHomeCustomItemModal('link', null, activeHomeFolderKey);
+            openHomeCustomItemModal(defaultType, null, activeHomeFolderKey);
         }
 
         function triggerCustomTargetAction(url, label) {
@@ -2100,11 +2106,15 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs
         }
 
         function renderHomeFolderViewerModal(folderKey) {
-            const folder = getHomeCustomItems().find(i => i.key === folderKey);
+            const found = findCustomItemAndParent(folderKey);
+            const folder = found ? found.item : null;
             if (!folder) return;
             const theme = getHomeCardTheme(folder.color);
             document.getElementById('hfvTitle').innerText = folder.label || 'Carpeta';
             document.getElementById('hfvSub').innerText = folder.sub || '';
+            const backBtn = document.getElementById('hfvBackBtn');
+            if (backBtn) backBtn.classList.toggle('hidden', homeFolderNavStack.length === 0);
+
             const iconBox = document.getElementById('hfvIconBox');
             if (iconBox) {
                 iconBox.className = `w-10 h-10 rounded-xl ${theme.icon} flex items-center justify-center text-lg flex-shrink-0`;
@@ -2113,31 +2123,181 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs
             const grid = document.getElementById('hfvItemsGrid');
             const children = Array.isArray(folder.children) ? folder.children : [];
             if (children.length === 0) {
-                grid.innerHTML = '<div class="col-span-full py-8 text-center text-xs text-gray-400 border border-dashed border-gray-200 dark:border-gray-700 rounded-xl">Esta carpeta está vacía. Pulsa <strong>+ Añadir enlace / ruta</strong> arriba para agregar accesos web o rutas del servidor.</div>';
+                grid.innerHTML = '<div class="col-span-full py-8 text-center text-xs text-gray-400 border border-dashed border-gray-200 dark:border-gray-700 rounded-xl">Esta carpeta está vacía. Pulsa <strong>+ Enlace / ruta</strong> o <strong>Subcarpeta</strong> arriba para añadir elementos.</div>';
                 return;
             }
             grid.innerHTML = children.map(ch => {
                 const cTheme = getHomeCardTheme(ch.color);
-                const isWeb = isWebUrl(ch.url);
+                const isSubFolder = ch.type === 'folder';
+                const isWeb = !isSubFolder && isWebUrl(ch.url);
+                const clickAction = isSubFolder
+                    ? `openHomeFolderViewerModal('${escapeJs(ch.key)}', true)`
+                    : `triggerCustomTargetAction('${escapeJs(ch.url)}', '${escapeJs(ch.label)}')`;
+                const subCount = isSubFolder && Array.isArray(ch.children) ? ch.children.length : 0;
                 return `
-                    <div onclick="triggerCustomTargetAction('${escapeJs(ch.url)}', '${escapeJs(ch.label)}')" class="group relative p-3.5 ${cTheme.card} border rounded-xl shadow-2xs hover:shadow-md transition cursor-pointer flex items-start gap-3">
+                    <div draggable="true" data-child-key="${escapeHtml(ch.key)}" onclick="${clickAction}" class="group relative p-3.5 ${cTheme.card} border rounded-xl shadow-2xs hover:shadow-md transition cursor-pointer flex items-start gap-3">
                         <div class="w-9 h-9 ${cTheme.icon} rounded-lg flex items-center justify-center text-sm flex-shrink-0">
-                            <i class="${escapeHtml(ch.icon || (isWeb ? 'fa-solid fa-globe' : 'fa-solid fa-folder'))}"></i>
+                            <i class="${escapeHtml(ch.icon || (isSubFolder ? 'fa-solid fa-folder' : (isWeb ? 'fa-solid fa-globe' : 'fa-solid fa-link')))}"></i>
                         </div>
                         <div class="min-w-0 flex-1 pr-6">
                             <div class="font-bold text-xs text-gray-900 dark:text-white truncate flex items-center gap-1">
                                 <span>${escapeHtml(ch.label)}</span>
-                                <i class="fa-solid ${isWeb ? 'fa-arrow-up-right-from-square' : 'fa-copy'} text-[9px] opacity-60"></i>
+                                <i class="fa-solid ${isSubFolder ? 'fa-folder-open text-amber-500' : (isWeb ? 'fa-arrow-up-right-from-square' : 'fa-copy')} text-[9px] opacity-70"></i>
                             </div>
                             ${ch.sub ? `<div class="text-[11px] ${cTheme.sub} truncate">${escapeHtml(ch.sub)}</div>` : ''}
-                            <div class="text-[10px] font-mono text-gray-400 truncate mt-0.5" title="${escapeHtml(ch.url)}">${escapeHtml(ch.url)}</div>
+                            <div class="text-[10px] font-mono text-gray-400 truncate mt-0.5" title="${escapeHtml(isSubFolder ? subCount + ' elemento(s)' : ch.url)}">${escapeHtml(isSubFolder ? subCount + ' elemento(s)' : ch.url)}</div>
                         </div>
                         <div class="opacity-75 sm:opacity-0 sm:group-hover:opacity-100 absolute top-1.5 right-1.5 flex items-center gap-0.5" onclick="event.stopPropagation()">
-                            <button type="button" onclick="openHomeCustomItemModal('link', '${escapeJs(ch.key)}', '${escapeJs(folderKey)}')" class="p-1 text-gray-500 hover:text-emerald-600 rounded" title="Editar"><i class="fa-solid fa-pen text-[10px]"></i></button>
+                            <button type="button" onclick="openHomeCustomItemModal('${ch.type || 'link'}', '${escapeJs(ch.key)}', '${escapeJs(folderKey)}')" class="p-1 text-gray-500 hover:text-emerald-600 rounded" title="Editar"><i class="fa-solid fa-pen text-[10px]"></i></button>
                             <button type="button" onclick="deleteHomeCustomItem('${escapeJs(ch.key)}', '${escapeJs(folderKey)}')" class="p-1 text-gray-400 hover:text-red-500 rounded" title="Eliminar"><i class="fa-solid fa-trash-can text-[10px]"></i></button>
                         </div>
                     </div>
                 `;
             }).join('');
+            initFolderChildrenDragAndDrop(folderKey);
+        }
+
+// --- Mejoras v48: Subcarpetas, Drag & Drop interno y Exportar/Importar enlaces ---
+        let homeFolderNavStack = [];
+        let draggedFolderChildKey = null;
+
+        function findCustomItemAndParent(targetKey, list = null, parentObj = null) {
+            const arr = list || getHomeCustomItems();
+            for (let i = 0; i < arr.length; i++) {
+                const item = arr[i];
+                if (item.key === targetKey) {
+                    return { item, parent: parentObj, list: arr, index: i };
+                }
+                if (item.type === 'folder' && Array.isArray(item.children)) {
+                    const deep = findCustomItemAndParent(targetKey, item.children, item);
+                    if (deep) return deep;
+                }
+            }
+            return null;
+        }
+
+        function flattenAllHomeCustomItems(list = null, folderPath = '') {
+            const arr = list || getHomeCustomItems();
+            const out = [];
+            arr.forEach(item => {
+                out.push({ item, folderPath });
+                if (item.type === 'folder' && Array.isArray(item.children)) {
+                    const nextPath = folderPath ? `${folderPath} / ${item.label}` : item.label;
+                    out.push(...flattenAllHomeCustomItems(item.children, nextPath));
+                }
+            });
+            return out;
+        }
+
+        function exportHomeCustomItemsJson() {
+            const items = getHomeCustomItems();
+            const payload = {
+                app: 'Solivent_Home_Custom_Items',
+                version: 'v48',
+                exportedAt: new Date().toISOString(),
+                items
+            };
+            const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `accesos_directos_carpetas_solivent_${new Date().toISOString().slice(0, 10)}.json`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast('Accesos directos y carpetas exportados');
+        }
+
+        function importHomeCustomItemsJson(e) {
+            const file = e.target && e.target.files && e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                try {
+                    const parsed = JSON.parse(ev.target.result);
+                    const incoming = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.items) ? parsed.items : null);
+                    if (!incoming) {
+                        showToast('El archivo JSON no contiene accesos directos válidos');
+                        return;
+                    }
+                    const current = getHomeCustomItems();
+                    const replace = confirm('¿Reemplazar tus accesos directos y carpetas actuales?
+
+• ACEPTAR = Reemplazar todo
+• CANCELAR = Combinar (añadir sin borrar los actuales)');
+                    if (replace) {
+                        saveHomeCustomItems(incoming);
+                    } else {
+                        const existingKeys = new Set(current.map(x => x.key));
+                        const merged = [...current];
+                        incoming.forEach(item => {
+                            if (item && !existingKeys.has(item.key)) {
+                                merged.push(item);
+                            }
+                        });
+                        saveHomeCustomItems(merged);
+                    }
+                    showToast('Accesos directos y carpetas importados');
+                } catch (err) {
+                    showToast('Error al leer el archivo JSON');
+                }
+            };
+            reader.readAsText(file);
+            e.target.value = '';
+        }
+
+        function navigateBackHomeFolder() {
+            if (homeFolderNavStack.length > 0) {
+                const prevKey = homeFolderNavStack.pop();
+                activeHomeFolderKey = prevKey;
+                renderHomeFolderViewerModal(prevKey);
+            } else {
+                closeHomeFolderViewerModal();
+            }
+        }
+
+        function initFolderChildrenDragAndDrop(folderKey) {
+            const cards = document.querySelectorAll('#hfvItemsGrid [data-child-key]');
+            cards.forEach(card => {
+                card.addEventListener('dragstart', (e) => {
+                    draggedFolderChildKey = card.getAttribute('data-child-key');
+                    card.classList.add('opacity-40');
+                    e.dataTransfer.effectAllowed = 'move';
+                });
+                card.addEventListener('dragend', () => {
+                    card.classList.remove('opacity-40');
+                    cards.forEach(c => c.classList.remove('ring-2', 'ring-brand-500'));
+                    draggedFolderChildKey = null;
+                });
+                card.addEventListener('dragover', (e) => {
+                    e.preventDefault();
+                    if (card.getAttribute('data-child-key') !== draggedFolderChildKey) {
+                        card.classList.add('ring-2', 'ring-brand-500');
+                    }
+                });
+                card.addEventListener('dragleave', () => {
+                    card.classList.remove('ring-2', 'ring-brand-500');
+                });
+                card.addEventListener('drop', (e) => {
+                    e.preventDefault();
+                    card.classList.remove('ring-2', 'ring-brand-500');
+                    const targetKey = card.getAttribute('data-child-key');
+                    if (draggedFolderChildKey && targetKey && draggedFolderChildKey !== targetKey) {
+                        const rootItems = getHomeCustomItems();
+                        const res = findCustomItemAndParent(folderKey, rootItems);
+                        if (res && res.item && Array.isArray(res.item.children)) {
+                            const fromIdx = res.item.children.findIndex(c => c.key === draggedFolderChildKey);
+                            const toIdx = res.item.children.findIndex(c => c.key === targetKey);
+                            if (fromIdx !== -1 && toIdx !== -1) {
+                                const [moved] = res.item.children.splice(fromIdx, 1);
+                                res.item.children.splice(toIdx, 0, moved);
+                                saveHomeCustomItems(rootItems);
+                                renderHomeFolderViewerModal(folderKey);
+                            }
+                        }
+                    }
+                });
+            });
         }
 

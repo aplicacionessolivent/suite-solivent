@@ -210,6 +210,13 @@
                     <button type="button" onclick="openHomeCustomItemModal('folder')" class="px-3 py-1.5 bg-white dark:bg-gray-800 hover:bg-amber-50 dark:hover:bg-gray-700 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-700 rounded-xl text-xs font-bold transition shadow-2xs flex items-center gap-1.5" title="Crear una tarjeta contenedora para agrupar varios enlaces o rutas">
                         <i class="fa-solid fa-folder-plus"></i><span>+ Carpeta contenedora</span>
                     </button>
+                    <button type="button" onclick="exportHomeCustomItemsJson()" class="px-2.5 py-1.5 bg-white dark:bg-gray-800 hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-200 border border-gray-300 dark:border-gray-600 rounded-xl text-xs font-bold transition shadow-2xs flex items-center gap-1" title="Exportar solo tus accesos directos y carpetas (JSON)">
+                        <i class="fa-solid fa-file-export text-brand-600"></i><span class="hidden md:inline">Exportar</span>
+                    </button>
+                    <label class="px-2.5 py-1.5 bg-white dark:bg-gray-800 hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-200 border border-gray-300 dark:border-gray-600 rounded-xl text-xs font-bold transition shadow-2xs flex items-center gap-1 cursor-pointer" title="Importar solo accesos directos y carpetas desde JSON">
+                        <i class="fa-solid fa-file-import text-emerald-600"></i><span class="hidden md:inline">Importar</span>
+                        <input type="file" accept=".json" onchange="importHomeCustomItemsJson(event)" class="hidden">
+                    </label>
                 </div>
             </div>
 
@@ -5041,6 +5048,9 @@
         <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-2xl max-w-3xl w-full p-6 space-y-4 border border-gray-200 dark:border-gray-700 max-h-[90vh] overflow-y-auto">
             <div class="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 dark:border-gray-700 pb-3">
                 <div class="flex items-center gap-2.5 min-w-0">
+                    <button type="button" id="hfvBackBtn" onclick="navigateBackHomeFolder()" class="hidden px-2 py-1.5 bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-200 rounded-lg text-xs font-bold transition flex items-center gap-1" title="Volver a la carpeta superior">
+                        <i class="fa-solid fa-arrow-left"></i>
+                    </button>
                     <div id="hfvIconBox" class="w-10 h-10 rounded-xl bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300 flex items-center justify-center text-lg flex-shrink-0">
                         <i class="fa-solid fa-folder-open"></i>
                     </div>
@@ -5050,8 +5060,11 @@
                     </div>
                 </div>
                 <div class="flex items-center gap-2">
-                    <button type="button" onclick="openAddInsideCurrentFolder()" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition shadow-xs flex items-center gap-1.5">
-                        <i class="fa-solid fa-plus"></i> Añadir enlace / ruta
+                    <button type="button" onclick="openAddInsideCurrentFolder('link')" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition shadow-xs flex items-center gap-1.5">
+                        <i class="fa-solid fa-plus"></i> Enlace / ruta
+                    </button>
+                    <button type="button" onclick="openAddInsideCurrentFolder('folder')" class="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold transition shadow-xs flex items-center gap-1.5" title="Crear una subcarpeta dentro de esta carpeta">
+                        <i class="fa-solid fa-folder-plus"></i> Subcarpeta
                     </button>
                     <button type="button" onclick="closeHomeFolderViewerModal()" class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"><i class="fa-solid fa-xmark text-lg"></i></button>
                 </div>
