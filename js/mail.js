@@ -585,7 +585,13 @@
             const sigChk = document.getElementById('mailSignatureEnabled');
             const sigTxt = document.getElementById('mailSignatureText');
             if (sigChk) sigChk.checked = localStorage.getItem(MAIL_SIG_ENABLED_KEY) === '1';
-            if (sigTxt) sigTxt.value = localStorage.getItem(MAIL_SIG_TEXT_KEY) || '';
+            const savedSigHtml = localStorage.getItem(MAIL_SIG_HTML_KEY) || '';
+            const savedSigPlain = localStorage.getItem(MAIL_SIG_TEXT_KEY) || '';
+            if (sigTxt) sigTxt.value = savedSigPlain;
+            const sigEd = document.getElementById('mailSignatureEditor');
+            if (sigEd) {
+                sigEd.innerHTML = savedSigHtml || (savedSigPlain ? plainTextToSimpleHtml(savedSigPlain) : '');
+            }
             document.getElementById('mailConfigModal').classList.remove('hidden');
         }
 
@@ -603,6 +609,11 @@
             const sigChk = document.getElementById('mailSignatureEnabled');
             const sigTxt = document.getElementById('mailSignatureText');
             if (sigChk) localStorage.setItem(MAIL_SIG_ENABLED_KEY, sigChk.checked ? '1' : '0');
+            const sigEd = document.getElementById('mailSignatureEditor');
+            if (sigEd) {
+                syncMailSignatureEditor();
+                localStorage.setItem(MAIL_SIG_HTML_KEY, sigEd.innerHTML.trim());
+            }
             if (sigTxt) localStorage.setItem(MAIL_SIG_TEXT_KEY, sigTxt.value || '');
             gmailTokenClient = null;
             closeMailConfigModal();
@@ -1785,15 +1796,17 @@
             renderMailComposeAttachments();
 
             const sigEnabled = localStorage.getItem(MAIL_SIG_ENABLED_KEY) === '1';
-            const sigVal = (localStorage.getItem(MAIL_SIG_TEXT_KEY) || '').trim();
-            if (sigEnabled && sigVal) {
+            const sigHtml = (localStorage.getItem(MAIL_SIG_HTML_KEY) || '').trim();
+            const sigPlain = (localStorage.getItem(MAIL_SIG_TEXT_KEY) || '').trim();
+            if (sigEnabled && (sigHtml || sigPlain)) {
                 const bodyEl = document.getElementById('mailComposeBody');
                 const edEl = document.getElementById('mailComposeBodyEditor');
-                if (bodyEl && !bodyEl.value.includes(sigVal)) {
-                    bodyEl.value = (bodyEl.value ? bodyEl.value + '\n\n--\n' : '\n\n--\n') + sigVal;
+                if (bodyEl && sigPlain && !bodyEl.value.includes(sigPlain)) {
+                    bodyEl.value = (bodyEl.value ? bodyEl.value + '\n\n--\n' : '\n\n--\n') + sigPlain;
                 }
-                if (edEl && !edEl.innerText.includes(sigVal)) {
-                    edEl.innerHTML = (edEl.innerHTML || '') + '<br><br>--<br>' + plainTextToSimpleHtml(sigVal);
+                if (edEl && !edEl.innerHTML.includes('data-solivent-sig="1"')) {
+                    const renderedSig = sigHtml || plainTextToSimpleHtml(sigPlain);
+                    edEl.innerHTML = (edEl.innerHTML || '') + '<br><br><div data-solivent-sig="1" style="border-top:1px solid #e2e8f0;padding-top:8px;margin-top:8px;">' + renderedSig + '</div>';
                 }
             }
             document.getElementById('mailComposeModal').classList.remove('hidden');
@@ -2850,5 +2863,87 @@
             } catch (err) {
                 showToast('Error al marcar como leídos: ' + (err.message || err));
             }
+        }
+
+        // --- Mejoras v43: Editor visual de firma corporativa ---
+        const MAIL_SIG_HTML_KEY = 'solivent_gmail_sig_html_v1';
+
+        function syncMailSignatureEditor() {
+            const ed = document.getElementById('mailSignatureEditor');
+            const ta = document.getElementById('mailSignatureText');
+            if (!ed || !ta) return;
+            ta.value = (ed.innerText || ed.textContent || '').trim();
+        }
+
+        function execMailSigCmd(cmd, value = null) {
+            const ed = document.getElementById('mailSignatureEditor');
+            if (!ed) return;
+            ed.focus();
+            try {
+                document.execCommand(cmd, false, value);
+            } catch (e) {}
+            syncMailSignatureEditor();
+        }
+
+        function insertMailSigLink() {
+            const ed = document.getElementById('mailSignatureEditor');
+            if (!ed) return;
+            const url = prompt('Introduce la URL del enlace (ej: https://www.solivent.eu):', 'https://');
+            if (!url || !url.trim() || url.trim() === 'https://') return;
+            ed.focus();
+            try {
+                document.execCommand('createLink', false, url.trim());
+            } catch (e) {}
+            syncMailSignatureEditor();
+        }
+
+        function insertMailSigImageFile(e) {
+            const file = e.target && e.target.files && e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                const ed = document.getElementById('mailSignatureEditor');
+                if (!ed) return;
+                ed.focus();
+                const imgHtml = `<img src="${ev.target.result}" alt="Logo" style="max-height:56px;max-width:220px;display:block;margin-top:4px;margin-bottom:4px;">`;
+                try {
+                    document.execCommand('insertHTML', false, imgHtml);
+                } catch (err) {
+                    ed.innerHTML += imgHtml;
+                }
+                syncMailSignatureEditor();
+            };
+            reader.readAsDataURL(file);
+            e.target.value = '';
+        }
+
+        function insertMailSigImageUrl() {
+            const ed = document.getElementById('mailSignatureEditor');
+            if (!ed) return;
+            const url = prompt('Pega la URL de la imagen / logotipo:', 'https://');
+            if (!url || !url.trim() || url.trim() === 'https://') return;
+            ed.focus();
+            const imgHtml = `<img src="${escapeHtml(url.trim())}" alt="Logo" style="max-height:56px;max-width:220px;display:block;margin-top:4px;margin-bottom:4px;">`;
+            try {
+                document.execCommand('insertHTML', false, imgHtml);
+            } catch (err) {
+                ed.innerHTML += imgHtml;
+            }
+            syncMailSignatureEditor();
+        }
+
+        function applySoliventSignatureTemplate() {
+            const ed = document.getElementById('mailSignatureEditor');
+            if (!ed) return;
+            ed.innerHTML =
+                '<div style="font-family:Arial,Helvetica,sans-serif;font-size:12px;color:#1f2937;line-height:1.45;">' +
+                '<strong style="color:#15803d;font-size:13px;">Sol i Vent Paisajes S.L.</strong><br>' +
+                '<span>Departamento / Tu nombre</span><br>' +
+                'Tel.: +34 960 000 000 · <a href="mailto:asesor@solivent.eu" style="color:#2563eb;text-decoration:underline;">asesor@solivent.eu</a><br>' +
+                '<a href="https://www.solivent.eu" style="color:#2563eb;text-decoration:underline;">www.solivent.eu</a>' +
+                '<div style="font-size:10px;color:#6b7280;margin-top:6px;">Aviso legal / RGPD: Este mensaje y sus archivos adjuntos pueden contener información confidencial.</div>' +
+                '</div>';
+            syncMailSignatureEditor();
+            showToast('Plantilla de firma insertada: edita tus datos y pulsa Guardar');
         }
 
