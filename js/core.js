@@ -383,12 +383,30 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs
             const iconSizeCls = density === 'mini' ? 'w-8 h-8 text-sm' : (density === 'compact' ? 'w-9 h-9 text-base' : 'w-11 h-11 text-xl');
             const titleSizeCls = density === 'mini' ? 'text-xs' : (density === 'compact' ? 'text-sm' : 'text-base');
 
+            const favSet = new Set(typeof getHomeFavorites === 'function' ? getHomeFavorites() : []);
             const modules = getHomeModulesOrder().filter(m => m.isCustom || ((typeof isModuleAllowedForActiveUser === 'function') ? isModuleAllowedForActiveUser(m.key) : true));
+            modules.sort((a, b) => {
+                if (a.type === 'separator' || b.type === 'separator') return 0;
+                const fa = favSet.has(a.key) ? 1 : 0;
+                const fb = favSet.has(b.key) ? 1 : 0;
+                return fb - fa;
+            });
             container.innerHTML = modules.map(m => {
                 const theme = getHomeCardTheme(m.color);
                 const isCustomFolder = m.isCustom && m.type === 'folder';
                 const isCustomLink = m.isCustom && m.type !== 'folder';
                 const childCount = isCustomFolder && Array.isArray(m.children) ? m.children.length : 0;
+                if (m.type === 'separator') {
+                    return `
+                    <div draggable="true" data-key="${m.key}" class="home-module-card col-span-full flex items-center gap-3 pt-2 pb-1 px-1 cursor-grab active:cursor-grabbing select-none group">
+                        <i class="fa-solid fa-grip-vertical text-gray-300 dark:text-gray-600 text-xs"></i>
+                        <span class="text-xs font-black uppercase tracking-wider text-indigo-700 dark:text-indigo-300 whitespace-nowrap">${escapeHtml(m.label || 'Sección')}</span>
+                        <div class="flex-1 h-px bg-gray-200 dark:bg-gray-700"></div>
+                        <button type="button" onclick="event.stopPropagation(); editHomeSectionSeparator('${escapeJs(m.key)}')" class="opacity-60 sm:opacity-0 sm:group-hover:opacity-100 p-1 text-gray-400 hover:text-brand-600 rounded transition text-[10px]" title="Renombrar separador"><i class="fa-solid fa-pen"></i></button>
+                        <button type="button" onclick="event.stopPropagation(); deleteHomeCustomItem('${escapeJs(m.key)}')" class="opacity-60 sm:opacity-0 sm:group-hover:opacity-100 p-1 text-gray-400 hover:text-red-500 rounded transition text-[10px]" title="Eliminar separador"><i class="fa-solid fa-trash-can"></i></button>
+                    </div>`;
+                }
+                const isFav = favSet.has(m.key);
                 const editOnclick = m.isCustom
                     ? `openHomeCustomItemModal('${m.type || 'link'}', '${escapeJs(m.key)}')`
                     : `openEditHomeModuleModal('${m.key}')`;
@@ -411,6 +429,9 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs
                         return `<span class="absolute top-3 right-3 px-2 py-0.5 ${hasOverdue ? 'bg-red-600' : 'bg-indigo-600'} text-white font-bold text-[10px] rounded-full shadow" title="${pAl.length} proyecto(s) con entrega próxima o vencida">${pAl.length} entrega(s)</span>`;
                     })() : ''}
                     <div class="opacity-75 sm:opacity-0 sm:group-hover:opacity-100 focus-within:opacity-100 absolute bottom-2 right-2 flex items-center gap-0.5">
+                        <button type="button" onclick="event.stopPropagation(); toggleHomeFavorite('${escapeJs(m.key)}')" class="p-1.5 ${isFav ? 'text-amber-500' : 'text-gray-400 hover:text-amber-500'} hover:bg-white/80 dark:hover:bg-gray-700 rounded-lg transition text-xs" title="${isFav ? 'Quitar de Favoritos' : 'Fijar en Favoritos'}">
+                            <i class="${isFav ? 'fa-solid' : 'fa-regular'} fa-star"></i>
+                        </button>
                         <button type="button" onclick="event.stopPropagation(); ${editOnclick}" class="p-1.5 text-gray-500 dark:text-gray-300 hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-white/80 dark:hover:bg-gray-700 rounded-lg transition text-xs" title="Editar tarjeta">
                             <i class="fa-solid fa-pen"></i>
                         </button>
@@ -690,6 +711,7 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs
                     homeModulesOrder: JSON.parse(localStorage.getItem('solivent_home_order') || 'null'),
                     homeModuleTexts: getHomeModuleCustomTexts(),
                     homeCustomItems: (typeof getHomeCustomItems === 'function' ? getHomeCustomItems() : []),
+                    homeFavorites: (typeof getHomeFavorites === 'function' ? getHomeFavorites() : []),
                     customAppTitle: localStorage.getItem('solivent_custom_app_title') || '',
                     customMailTitle: localStorage.getItem('solivent_custom_mail_title') || '',
                     geminiApiKey: includeSecrets ? (localStorage.getItem('solivent_gemini_api_key') || '') : '',
@@ -1478,6 +1500,9 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs
                             localStorage.setItem('solivent_home_order', JSON.stringify(d.homeModulesOrder));
                             if (typeof mirrorCollectionToIDB === 'function') mirrorCollectionToIDB('solivent_home_order', d.homeModulesOrder);
                         }
+                        if (Array.isArray(d.homeFavorites)) {
+                            localStorage.setItem('solivent_home_favorites_v1', JSON.stringify(d.homeFavorites));
+                        }
                         if (Array.isArray(d.homeCustomItems)) {
                             localStorage.setItem('solivent_home_custom_items_v1', JSON.stringify(d.homeCustomItems));
                         }
@@ -1983,6 +2008,7 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs
                 renderHciIconPicker(defaultType === 'folder' ? 'fa-solid fa-folder' : 'fa-solid fa-globe');
                 renderHciColorSwatches(defaultType === 'folder' ? 'amber' : 'default');
             }
+            if (typeof populateHciMoveTargetFolders === 'function') populateHciMoveTargetFolders(editKey || '', parentFolderKey || '');
             document.getElementById('homeCustomItemModal').classList.remove('hidden');
             setTimeout(() => document.getElementById('hciLabel').focus(), 40);
         }
@@ -2042,6 +2068,27 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs
                         children: []
                     });
                     saveHomeCustomItems(items);
+                }
+            }
+            const targetFolderId = (document.getElementById('hciMoveTargetFolder')?.value || '').trim();
+            if (editId && targetFolderId !== parentFolderId) {
+                const freshItems = getHomeCustomItems();
+                const foundRes = findCustomItemAndParent(editId, freshItems);
+                if (foundRes && foundRes.item) {
+                    const movedItem = foundRes.list.splice(foundRes.index, 1)[0];
+                    if (targetFolderId) {
+                        const destRes = findCustomItemAndParent(targetFolderId, freshItems);
+                        if (destRes && destRes.item && destRes.item.type === 'folder') {
+                            if (!Array.isArray(destRes.item.children)) destRes.item.children = [];
+                            destRes.item.children.push(movedItem);
+                        } else {
+                            freshItems.push(movedItem);
+                        }
+                    } else {
+                        freshItems.push(movedItem);
+                    }
+                    saveHomeCustomItems(freshItems);
+                    if (activeHomeFolderKey) renderHomeFolderViewerModal(activeHomeFolderKey);
                 }
             }
             closeHomeCustomItemModal();
@@ -2296,5 +2343,73 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs
                     }
                 });
             });
+        }
+
+        // --- Mejoras v50: Favoritos (estrella), Separadores visuales y Mover entre carpetas ---
+        const HOME_FAVORITES_KEY = 'solivent_home_favorites_v1';
+
+        function getHomeFavorites() {
+            try {
+                const raw = localStorage.getItem(HOME_FAVORITES_KEY);
+                const parsed = raw ? JSON.parse(raw) : [];
+                return Array.isArray(parsed) ? parsed : [];
+            } catch (e) {
+                return [];
+            }
+        }
+
+        function saveHomeFavorites(favKeys) {
+            localStorage.setItem(HOME_FAVORITES_KEY, JSON.stringify(Array.from(new Set(favKeys || []))));
+        }
+
+        function toggleHomeFavorite(key) {
+            const favs = new Set(getHomeFavorites());
+            if (favs.has(key)) favs.delete(key);
+            else favs.add(key);
+            saveHomeFavorites(Array.from(favs));
+            renderHomeModules();
+            showToast(favs.has(key) ? 'Fijado en Favoritos' : 'Quitado de Favoritos');
+        }
+
+        function addHomeSectionSeparator() {
+            const title = prompt('Nombre de la sección / separador (ej: Gestión Diaria, Taller, Enlaces Servidor):', 'Nueva sección');
+            if (!title || !title.trim()) return;
+            const items = getHomeCustomItems();
+            items.push({
+                key: 'sep_' + Date.now().toString(36),
+                isCustom: true,
+                type: 'separator',
+                label: title.trim(),
+                sub: '',
+                url: '',
+                icon: 'fa-solid fa-grip-lines',
+                color: 'default',
+                children: []
+            });
+            saveHomeCustomItems(items);
+            showToast('Separador añadido (arrástralo donde quieras)');
+        }
+
+        function editHomeSectionSeparator(key) {
+            const items = getHomeCustomItems();
+            const item = items.find(i => i.key === key && i.type === 'separator');
+            if (!item) return;
+            const next = prompt('Nuevo título del separador:', item.label || '');
+            if (!next || !next.trim()) return;
+            item.label = next.trim();
+            saveHomeCustomItems(items);
+            showToast('Separador actualizado');
+        }
+
+        function populateHciMoveTargetFolders(excludeKey = '', currentParentKey = '') {
+            const sel = document.getElementById('hciMoveTargetFolder');
+            if (!sel) return;
+            const flat = flattenAllHomeCustomItems();
+            const folders = flat.filter(({ item }) => item.type === 'folder' && item.key !== excludeKey);
+            sel.innerHTML = '<option value="">Inicio (suelto en el panel principal)</option>' +
+                folders.map(({ item, folderPath }) => {
+                    const display = folderPath ? `${folderPath} / ${item.label}` : item.label;
+                    return `<option value="${escapeHtml(item.key)}" ${item.key === (currentParentKey || '') ? 'selected' : ''}>Carpeta: ${escapeHtml(display)}</option>`;
+                }).join('');
         }
 
