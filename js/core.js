@@ -164,7 +164,8 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs
 
         function getHomeModulesOrder() {
             const customTexts = getHomeModuleCustomTexts();
-            const withCustom = HOME_MODULES_DEFAULT.map(m => {
+            const customLinks = (typeof getHomeCustomItems === 'function' ? getHomeCustomItems() : []);
+            const withCustom = [...HOME_MODULES_DEFAULT, ...customLinks].map(m => {
                 const c = customTexts[m.key];
                 return c ? { ...m, label: c.label || m.label, sub: (c.sub !== undefined ? c.sub : m.sub), color: c.color || 'default' } : { ...m, color: 'default' };
             });
@@ -369,12 +370,31 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs
             const container = document.getElementById('homeModulesGrid');
             if (!container) return;
 
-            const modules = getHomeModulesOrder().filter(m => (typeof isModuleAllowedForActiveUser === 'function') ? isModuleAllowedForActiveUser(m.key) : true);
+            const density = (typeof getHomeGridDensity === 'function') ? getHomeGridDensity() : 'normal';
+            if (typeof updateHomeDensityButtonsUI === 'function') updateHomeDensityButtonsUI(density);
+
+            container.className = density === 'mini'
+                ? 'grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-2.5'
+                : (density === 'compact'
+                    ? 'grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3'
+                    : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4');
+
+            const cardPadCls = density === 'mini' ? 'p-3 gap-2.5' : (density === 'compact' ? 'p-3.5 gap-3' : 'p-5 gap-3.5');
+            const iconSizeCls = density === 'mini' ? 'w-8 h-8 text-sm' : (density === 'compact' ? 'w-9 h-9 text-base' : 'w-11 h-11 text-xl');
+            const titleSizeCls = density === 'mini' ? 'text-xs' : (density === 'compact' ? 'text-sm' : 'text-base');
+
+            const modules = getHomeModulesOrder().filter(m => m.isCustom || ((typeof isModuleAllowedForActiveUser === 'function') ? isModuleAllowedForActiveUser(m.key) : true));
             container.innerHTML = modules.map(m => {
                 const theme = getHomeCardTheme(m.color);
+                const isCustomFolder = m.isCustom && m.type === 'folder';
+                const isCustomLink = m.isCustom && m.type !== 'folder';
+                const childCount = isCustomFolder && Array.isArray(m.children) ? m.children.length : 0;
+                const editOnclick = m.isCustom
+                    ? `openHomeCustomItemModal('${m.type || 'link'}', '${escapeJs(m.key)}')`
+                    : `openEditHomeModuleModal('${m.key}')`;
                 return `
                 <div draggable="true" data-key="${m.key}" onclick="handleHomeModuleClick('${m.key}')" 
-                     class="home-module-card group relative p-5 h-full ${theme.card} border rounded-2xl shadow-sm hover:shadow-md transition cursor-grab active:cursor-grabbing flex items-center gap-3.5 select-none">
+                     class="home-module-card group relative ${cardPadCls} h-full ${theme.card} border rounded-2xl shadow-sm hover:shadow-md transition cursor-grab active:cursor-grabbing flex items-center select-none">
                     ${m.key === 'notes' ? '<span id="homeAlertsBadge" class="hidden absolute top-3 right-3 px-2 py-0.5 bg-red-600 text-white font-bold text-xs rounded-full shadow">0</span>' : ''}
                     ${m.key === 'mail' ? '<span id="homeMailUnreadBadge" class="hidden absolute top-3 right-3 px-2 py-0.5 bg-brand-600 text-white font-bold text-xs rounded-full shadow">0</span>' : ''}
                     ${m.key === 'facturas_compra' ? '<span id="homeFacturasPendingBadge" class="hidden absolute top-3 right-3 px-2 py-0.5 bg-amber-600 text-white font-bold text-xs rounded-full shadow">0</span>' : ''}
@@ -391,23 +411,23 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs
                         return `<span class="absolute top-3 right-3 px-2 py-0.5 ${hasOverdue ? 'bg-red-600' : 'bg-indigo-600'} text-white font-bold text-[10px] rounded-full shadow" title="${pAl.length} proyecto(s) con entrega próxima o vencida">${pAl.length} entrega(s)</span>`;
                     })() : ''}
                     <div class="opacity-75 sm:opacity-0 sm:group-hover:opacity-100 focus-within:opacity-100 absolute bottom-2 right-2 flex items-center gap-0.5">
-                        <button type="button" onclick="event.stopPropagation(); openEditHomeModuleModal('${m.key}')" class="p-1.5 text-gray-500 dark:text-gray-300 hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-white/80 dark:hover:bg-gray-700 rounded-lg transition text-xs" title="Editar título, descripción y color de esta tarjeta">
+                        <button type="button" onclick="event.stopPropagation(); ${editOnclick}" class="p-1.5 text-gray-500 dark:text-gray-300 hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-white/80 dark:hover:bg-gray-700 rounded-lg transition text-xs" title="Editar tarjeta">
                             <i class="fa-solid fa-pen"></i>
                         </button>
-                        <button type="button" onclick="event.stopPropagation(); openModuleInNewTab('${m.key}')" class="${m.key === 'mail' ? 'hidden' : ''} p-1.5 text-gray-500 dark:text-gray-300 hover:text-brand-600 dark:hover:text-brand-400 hover:bg-white/80 dark:hover:bg-gray-700 rounded-lg transition text-xs" title="Abrir este módulo en una pestaña nueva">
+                        ${m.isCustom ? `<button type="button" onclick="event.stopPropagation(); deleteHomeCustomItem('${escapeJs(m.key)}')" class="p-1.5 text-gray-400 hover:text-red-500 hover:bg-white/80 dark:hover:bg-gray-700 rounded-lg transition text-xs" title="Eliminar elemento"><i class="fa-solid fa-trash-can"></i></button>` : ""}<button type="button" onclick="event.stopPropagation(); openModuleInNewTab('${m.key}')" class="${(m.key === 'mail' || m.isCustom) ? 'hidden' : ''} p-1.5 text-gray-500 dark:text-gray-300 hover:text-brand-600 dark:hover:text-brand-400 hover:bg-white/80 dark:hover:bg-gray-700 rounded-lg transition text-xs" title="Abrir este módulo en una pestaña nueva">
                             <i class="fa-solid fa-arrow-up-right-from-square"></i>
                         </button>
                     </div>
                     <i class="fa-solid fa-grip-vertical text-gray-400/70 dark:text-gray-500 hover:text-gray-600 text-sm flex-shrink-0" title="Arrastra para reordenar"></i>
-                    <div class="w-11 h-11 ${theme.icon} rounded-xl flex items-center justify-center text-xl shadow-inner flex-shrink-0">
+                    <div class="${iconSizeCls} ${theme.icon} rounded-xl flex items-center justify-center shadow-inner flex-shrink-0">
                         <i class="${m.icon}"></i>
                     </div>
                     <div class="min-w-0 flex-1 pr-4">
-                        <h3 class="font-bold text-gray-900 dark:text-white text-base leading-snug break-words flex items-center gap-1.5">
+                        <h3 class="font-bold text-gray-900 dark:text-white ${titleSizeCls} leading-snug break-words flex items-center gap-1.5">
                             <span>${escapeHtml(m.label)}</span>
-                            ${m.key === 'mail' ? '<i class="fa-solid fa-arrow-up-right-from-square text-[11px] text-brand-500 flex-shrink-0" title="Se abre en una nueva pestaña"></i>' : ''}
+                            ${(m.key === 'mail' || isCustomLink) ? '<i class="fa-solid fa-arrow-up-right-from-square text-[10px] text-brand-500 flex-shrink-0" title="Se abre en nueva pestaña"></i>' : ''}${isCustomFolder ? '<i class="fa-solid fa-folder-open text-[10px] text-amber-500 flex-shrink-0" title="Carpeta contenedora"></i>' : ''}
                         </h3>
-                        <p class="text-xs ${theme.sub} leading-relaxed mt-0.5 break-words">${escapeHtml(m.sub)}</p>
+                        ${density === "mini" ? "" : `<p class="text-xs ${theme.sub} leading-relaxed mt-0.5 break-words">${escapeHtml(isCustomFolder ? ((m.sub ? m.sub + " · " : "") + childCount + " enlace(s)") : m.sub)}</p>`}
                     </div>
                 </div>
             `;
@@ -420,6 +440,15 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs
 
         function handleHomeModuleClick(key) {
             if (justDraggedHome) return;
+            const customItem = (typeof getHomeCustomItems === 'function') ? getHomeCustomItems().find(i => i.key === key) : null;
+            if (customItem) {
+                if (customItem.type === 'folder') {
+                    openHomeFolderViewerModal(customItem.key);
+                } else {
+                    triggerCustomTargetAction(customItem.url, customItem.label);
+                }
+                return;
+            }
             if (typeof isModuleAllowedForActiveUser === 'function' && !isModuleAllowedForActiveUser(key)) {
                 if (typeof showToast === 'function') showToast('No tienes acceso a este módulo con el usuario actual');
                 return;
@@ -660,6 +689,7 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs
                     internalBatchNotifyTemplates: getInternalBatchNotifyTemplates(),
                     homeModulesOrder: JSON.parse(localStorage.getItem('solivent_home_order') || 'null'),
                     homeModuleTexts: getHomeModuleCustomTexts(),
+                    homeCustomItems: (typeof getHomeCustomItems === 'function' ? getHomeCustomItems() : []),
                     customAppTitle: localStorage.getItem('solivent_custom_app_title') || '',
                     customMailTitle: localStorage.getItem('solivent_custom_mail_title') || '',
                     geminiApiKey: includeSecrets ? (localStorage.getItem('solivent_gemini_api_key') || '') : '',
@@ -1448,6 +1478,9 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs
                             localStorage.setItem('solivent_home_order', JSON.stringify(d.homeModulesOrder));
                             if (typeof mirrorCollectionToIDB === 'function') mirrorCollectionToIDB('solivent_home_order', d.homeModulesOrder);
                         }
+                        if (Array.isArray(d.homeCustomItems)) {
+                            localStorage.setItem('solivent_home_custom_items_v1', JSON.stringify(d.homeCustomItems));
+                        }
                         if (d.homeModuleTexts && typeof d.homeModuleTexts === 'object') {
                             localStorage.setItem('solivent_home_module_texts', JSON.stringify(d.homeModuleTexts));
                             if (typeof mirrorCollectionToIDB === 'function') mirrorCollectionToIDB('solivent_home_module_texts', d.homeModuleTexts);
@@ -1778,4 +1811,333 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs
             updateGlobalSyncBadge();
             setInterval(updateGlobalSyncBadge, 15000);
         });
+
+        // --- ACCESOS DIRECTOS, CARPETAS CONTENEDORAS Y DENSIDAD DE INICIO (v46) ---
+        const HOME_CUSTOM_ITEMS_KEY = 'solivent_home_custom_items_v1';
+        const HOME_GRID_DENSITY_KEY = 'solivent_home_grid_density_v1';
+        const DEFAULT_HOME_CUSTOM_ITEMS = [
+            {
+                key: 'custom_plagcontrol',
+                isCustom: true,
+                type: 'link',
+                label: 'PlagControl',
+                sub: 'Control sanitario y plagas',
+                url: 'https://aplicacionessolivent.github.io/plagcontrol/',
+                icon: 'fa-solid fa-shield-halved',
+                color: 'emerald',
+                children: []
+            }
+        ];
+
+        const HOME_CUSTOM_ICON_CHOICES = [
+            'fa-solid fa-globe',
+            'fa-solid fa-folder',
+            'fa-solid fa-folder-open',
+            'fa-solid fa-shield-halved',
+            'fa-solid fa-leaf',
+            'fa-solid fa-bug',
+            'fa-solid fa-truck',
+            'fa-solid fa-file-lines',
+            'fa-solid fa-chart-line',
+            'fa-solid fa-calculator',
+            'fa-solid fa-screwdriver-wrench',
+            'fa-solid fa-building',
+            'fa-solid fa-database',
+            'fa-solid fa-cloud',
+            'fa-solid fa-star',
+            'fa-solid fa-link'
+        ];
+
+        let activeHomeFolderKey = null;
+
+        function getHomeGridDensity() {
+            const val = localStorage.getItem(HOME_GRID_DENSITY_KEY) || 'normal';
+            return ['normal', 'compact', 'mini'].includes(val) ? val : 'normal';
+        }
+
+        function setHomeGridDensity(density) {
+            const next = ['normal', 'compact', 'mini'].includes(density) ? density : 'normal';
+            localStorage.setItem(HOME_GRID_DENSITY_KEY, next);
+            renderHomeModules();
+        }
+
+        function updateHomeDensityButtonsUI(density) {
+            ['normal', 'compact', 'mini'].forEach(d => {
+                const btn = document.getElementById('homeDensityBtn_' + d);
+                if (!btn) return;
+                btn.className = (d === density)
+                    ? 'px-2.5 py-1 rounded-lg font-bold transition flex items-center gap-1 bg-brand-600 text-white'
+                    : 'px-2.5 py-1 rounded-lg font-bold transition flex items-center gap-1 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700';
+            });
+        }
+
+        function getHomeCustomItems() {
+            try {
+                const raw = localStorage.getItem(HOME_CUSTOM_ITEMS_KEY);
+                if (!raw) {
+                    localStorage.setItem(HOME_CUSTOM_ITEMS_KEY, JSON.stringify(DEFAULT_HOME_CUSTOM_ITEMS));
+                    return JSON.parse(JSON.stringify(DEFAULT_HOME_CUSTOM_ITEMS));
+                }
+                const parsed = JSON.parse(raw);
+                return Array.isArray(parsed) ? parsed : [];
+            } catch (e) {
+                return JSON.parse(JSON.stringify(DEFAULT_HOME_CUSTOM_ITEMS));
+            }
+        }
+
+        function saveHomeCustomItems(items) {
+            localStorage.setItem(HOME_CUSTOM_ITEMS_KEY, JSON.stringify(items || []));
+            if (typeof mirrorCollectionToIDB === 'function') mirrorCollectionToIDB(HOME_CUSTOM_ITEMS_KEY, items || []);
+            renderHomeModules();
+        }
+
+        function isWebUrl(raw) {
+            return /^https?:\/\//i.test(String(raw || '').trim());
+        }
+
+        function renderHciIconPicker(selectedIcon) {
+            const box = document.getElementById('hciIconPicker');
+            if (!box) return;
+            const active = selectedIcon || 'fa-solid fa-globe';
+            document.getElementById('hciIcon').value = active;
+            box.innerHTML = HOME_CUSTOM_ICON_CHOICES.map(ic => `
+                <button type="button" onclick="renderHciIconPicker('${ic}')" class="w-8 h-8 rounded-lg border flex items-center justify-center text-sm transition ${ic === active ? 'bg-brand-600 text-white border-brand-600 shadow-xs' : 'bg-gray-50 dark:bg-gray-700 text-gray-700 dark:text-gray-200 border-gray-200 dark:border-gray-600 hover:border-brand-400'}">
+                    <i class="${ic}"></i>
+                </button>
+            `).join('');
+        }
+
+        function renderHciColorSwatches(selectedColor) {
+            const box = document.getElementById('hciColorSwatches');
+            if (!box) return;
+            const active = selectedColor || 'default';
+            document.getElementById('hciColor').value = active;
+            box.innerHTML = Object.entries(HOME_CARD_COLOR_THEMES).map(([key, cfg]) => {
+                const isSel = key === active;
+                return `
+                    <button type="button" onclick="renderHciColorSwatches('${key}')"
+                        class="flex items-center gap-1.5 px-2 py-1.5 rounded-xl border text-left transition ${isSel ? 'border-brand-600 ring-2 ring-brand-500/40 bg-brand-50/40 dark:bg-gray-700 font-bold' : 'border-gray-200 dark:border-gray-600 hover:border-gray-400 bg-white dark:bg-gray-800'}"
+                        title="${escapeHtml(cfg.label)}">
+                        <span class="w-3.5 h-3.5 rounded-full border ${cfg.swatch} flex-shrink-0 flex items-center justify-center">
+                            ${isSel ? '<i class="fa-solid fa-check text-[8px] text-gray-800 dark:text-white"></i>' : ''}
+                        </span>
+                        <span class="text-[10px] text-gray-700 dark:text-gray-200 truncate">${escapeHtml(cfg.label)}</span>
+                    </button>
+                `;
+            }).join('');
+        }
+
+        function setHomeCustomItemType(type) {
+            const t = type === 'folder' ? 'folder' : 'link';
+            document.getElementById('hciType').value = t;
+            const btnLink = document.getElementById('hciTypeBtn_link');
+            const btnFolder = document.getElementById('hciTypeBtn_folder');
+            const urlWrap = document.getElementById('hciUrlWrap');
+            if (btnLink) {
+                btnLink.className = t === 'link'
+                    ? 'py-2 px-3 rounded-xl border font-bold transition flex items-center justify-center gap-1.5 bg-brand-600 text-white border-brand-600'
+                    : 'py-2 px-3 rounded-xl border font-bold transition flex items-center justify-center gap-1.5 bg-gray-50 dark:bg-gray-700 text-gray-700 dark:text-gray-200 border-gray-300 dark:border-gray-600';
+            }
+            if (btnFolder) {
+                btnFolder.className = t === 'folder'
+                    ? 'py-2 px-3 rounded-xl border font-bold transition flex items-center justify-center gap-1.5 bg-amber-600 text-white border-amber-600'
+                    : 'py-2 px-3 rounded-xl border font-bold transition flex items-center justify-center gap-1.5 bg-gray-50 dark:bg-gray-700 text-gray-700 dark:text-gray-200 border-gray-300 dark:border-gray-600';
+            }
+            if (urlWrap) urlWrap.classList.toggle('hidden', t === 'folder');
+            if (t === 'folder' && document.getElementById('hciIcon').value === 'fa-solid fa-globe') {
+                renderHciIconPicker('fa-solid fa-folder');
+            }
+        }
+
+        function openHomeCustomItemModal(defaultType = 'link', editKey = null, parentFolderKey = null) {
+            document.getElementById('hciEditId').value = editKey || '';
+            document.getElementById('hciParentFolderId').value = parentFolderKey || '';
+            const typeSelWrap = document.getElementById('hciTypeSelectorWrap');
+            if (typeSelWrap) typeSelWrap.classList.toggle('hidden', Boolean(parentFolderKey));
+
+            if (editKey) {
+                const items = getHomeCustomItems();
+                let found = null;
+                if (parentFolderKey) {
+                    const folder = items.find(i => i.key === parentFolderKey);
+                    found = folder && Array.isArray(folder.children) ? folder.children.find(c => c.key === editKey) : null;
+                } else {
+                    found = items.find(i => i.key === editKey);
+                }
+                if (found) {
+                    document.getElementById('hciModalTitle').innerHTML = `<i class="fa-solid fa-pen text-brand-600"></i> <span>Editar ${found.type === 'folder' ? 'Carpeta' : 'Acceso Directo'}</span>`;
+                    document.getElementById('hciLabel').value = found.label || '';
+                    document.getElementById('hciSub').value = found.sub || '';
+                    document.getElementById('hciUrl').value = found.url || '';
+                    setHomeCustomItemType(found.type || 'link');
+                    renderHciIconPicker(found.icon || (found.type === 'folder' ? 'fa-solid fa-folder' : 'fa-solid fa-globe'));
+                    renderHciColorSwatches(found.color || 'default');
+                }
+            } else {
+                const labelTxt = parentFolderKey ? 'Nuevo enlace / ruta en carpeta' : (defaultType === 'folder' ? 'Nueva Carpeta Contenedora' : 'Nuevo Acceso Directo');
+                document.getElementById('hciModalTitle').innerHTML = `<i class="fa-solid ${defaultType === 'folder' ? 'fa-folder-plus text-amber-600' : 'fa-link text-brand-600'}"></i> <span>${labelTxt}</span>`;
+                document.getElementById('hciLabel').value = '';
+                document.getElementById('hciSub').value = '';
+                document.getElementById('hciUrl').value = '';
+                setHomeCustomItemType(parentFolderKey ? 'link' : defaultType);
+                renderHciIconPicker(defaultType === 'folder' ? 'fa-solid fa-folder' : 'fa-solid fa-globe');
+                renderHciColorSwatches(defaultType === 'folder' ? 'amber' : 'default');
+            }
+            document.getElementById('homeCustomItemModal').classList.remove('hidden');
+            setTimeout(() => document.getElementById('hciLabel').focus(), 40);
+        }
+
+        function closeHomeCustomItemModal() {
+            document.getElementById('homeCustomItemModal').classList.add('hidden');
+        }
+
+        function saveHomeCustomItem(e) {
+            e.preventDefault();
+            const editId = document.getElementById('hciEditId').value.trim();
+            const parentFolderId = document.getElementById('hciParentFolderId').value.trim();
+            const type = parentFolderId ? 'link' : (document.getElementById('hciType').value === 'folder' ? 'folder' : 'link');
+            const label = document.getElementById('hciLabel').value.trim();
+            const sub = document.getElementById('hciSub').value.trim();
+            const url = document.getElementById('hciUrl').value.trim();
+            const icon = document.getElementById('hciIcon').value || (type === 'folder' ? 'fa-solid fa-folder' : 'fa-solid fa-globe');
+            const color = document.getElementById('hciColor').value || 'default';
+            if (!label) return;
+            if (type === 'link' && !url) {
+                showToast('Introduce un enlace web o una ruta de carpeta');
+                return;
+            }
+
+            const items = getHomeCustomItems();
+            if (parentFolderId) {
+                const folder = items.find(i => i.key === parentFolderId);
+                if (folder) {
+                    if (!Array.isArray(folder.children)) folder.children = [];
+                    if (editId) {
+                        folder.children = folder.children.map(c => c.key === editId ? { ...c, label, sub, url, icon, color, type: 'link' } : c);
+                    } else {
+                        folder.children.push({
+                            key: 'child_' + Date.now().toString(36),
+                            isCustom: true,
+                            type: 'link',
+                            label, sub, url, icon, color
+                        });
+                    }
+                    saveHomeCustomItems(items);
+                    renderHomeFolderViewerModal(parentFolderId);
+                }
+            } else {
+                if (editId) {
+                    const updated = items.map(i => i.key === editId ? { ...i, label, sub, url: type === 'folder' ? '' : url, icon, color, type } : i);
+                    saveHomeCustomItems(updated);
+                } else {
+                    items.push({
+                        key: 'custom_' + Date.now().toString(36),
+                        isCustom: true,
+                        type,
+                        label,
+                        sub,
+                        url: type === 'folder' ? '' : url,
+                        icon,
+                        color,
+                        children: []
+                    });
+                    saveHomeCustomItems(items);
+                }
+            }
+            closeHomeCustomItemModal();
+            showToast(editId ? 'Elemento actualizado' : 'Elemento añadido al inicio');
+        }
+
+        async function deleteHomeCustomItem(key, parentFolderKey = null) {
+            const ok = (typeof suiteConfirm === 'function')
+                ? await suiteConfirm('¿Eliminar este elemento personalizado?', { title: 'Eliminar elemento', okText: 'Eliminar', danger: true })
+                : confirm('¿Eliminar este elemento?');
+            if (!ok) return;
+
+            const items = getHomeCustomItems();
+            if (parentFolderKey) {
+                const folder = items.find(i => i.key === parentFolderKey);
+                if (folder && Array.isArray(folder.children)) {
+                    folder.children = folder.children.filter(c => c.key !== key);
+                    saveHomeCustomItems(items);
+                    renderHomeFolderViewerModal(parentFolderKey);
+                }
+            } else {
+                saveHomeCustomItems(items.filter(i => i.key !== key));
+            }
+            showToast('Elemento eliminado');
+        }
+
+        function openHomeFolderViewerModal(folderKey) {
+            activeHomeFolderKey = folderKey;
+            renderHomeFolderViewerModal(folderKey);
+            document.getElementById('homeFolderViewerModal').classList.remove('hidden');
+        }
+
+        function closeHomeFolderViewerModal() {
+            activeHomeFolderKey = null;
+            document.getElementById('homeFolderViewerModal').classList.add('hidden');
+        }
+
+        function openAddInsideCurrentFolder() {
+            if (!activeHomeFolderKey) return;
+            openHomeCustomItemModal('link', null, activeHomeFolderKey);
+        }
+
+        function triggerCustomTargetAction(url, label) {
+            const clean = String(url || '').trim();
+            if (!clean) return;
+            if (isWebUrl(clean)) {
+                window.open(clean, '_blank', 'noopener,noreferrer');
+            } else {
+                if (typeof copyText === 'function') {
+                    copyText(clean, `Ruta copiada: ${label} (pégala en el Explorador con Win+E)`);
+                } else if (navigator.clipboard) {
+                    navigator.clipboard.writeText(clean);
+                    showToast(`Ruta copiada: ${clean}`);
+                }
+            }
+        }
+
+        function renderHomeFolderViewerModal(folderKey) {
+            const folder = getHomeCustomItems().find(i => i.key === folderKey);
+            if (!folder) return;
+            const theme = getHomeCardTheme(folder.color);
+            document.getElementById('hfvTitle').innerText = folder.label || 'Carpeta';
+            document.getElementById('hfvSub').innerText = folder.sub || '';
+            const iconBox = document.getElementById('hfvIconBox');
+            if (iconBox) {
+                iconBox.className = `w-10 h-10 rounded-xl ${theme.icon} flex items-center justify-center text-lg flex-shrink-0`;
+                iconBox.innerHTML = `<i class="${escapeHtml(folder.icon || 'fa-solid fa-folder-open')}"></i>`;
+            }
+            const grid = document.getElementById('hfvItemsGrid');
+            const children = Array.isArray(folder.children) ? folder.children : [];
+            if (children.length === 0) {
+                grid.innerHTML = '<div class="col-span-full py-8 text-center text-xs text-gray-400 border border-dashed border-gray-200 dark:border-gray-700 rounded-xl">Esta carpeta está vacía. Pulsa <strong>+ Añadir enlace / ruta</strong> arriba para agregar accesos web o rutas del servidor.</div>';
+                return;
+            }
+            grid.innerHTML = children.map(ch => {
+                const cTheme = getHomeCardTheme(ch.color);
+                const isWeb = isWebUrl(ch.url);
+                return `
+                    <div onclick="triggerCustomTargetAction('${escapeJs(ch.url)}', '${escapeJs(ch.label)}')" class="group relative p-3.5 ${cTheme.card} border rounded-xl shadow-2xs hover:shadow-md transition cursor-pointer flex items-start gap-3">
+                        <div class="w-9 h-9 ${cTheme.icon} rounded-lg flex items-center justify-center text-sm flex-shrink-0">
+                            <i class="${escapeHtml(ch.icon || (isWeb ? 'fa-solid fa-globe' : 'fa-solid fa-folder'))}"></i>
+                        </div>
+                        <div class="min-w-0 flex-1 pr-6">
+                            <div class="font-bold text-xs text-gray-900 dark:text-white truncate flex items-center gap-1">
+                                <span>${escapeHtml(ch.label)}</span>
+                                <i class="fa-solid ${isWeb ? 'fa-arrow-up-right-from-square' : 'fa-copy'} text-[9px] opacity-60"></i>
+                            </div>
+                            ${ch.sub ? `<div class="text-[11px] ${cTheme.sub} truncate">${escapeHtml(ch.sub)}</div>` : ''}
+                            <div class="text-[10px] font-mono text-gray-400 truncate mt-0.5" title="${escapeHtml(ch.url)}">${escapeHtml(ch.url)}</div>
+                        </div>
+                        <div class="opacity-75 sm:opacity-0 sm:group-hover:opacity-100 absolute top-1.5 right-1.5 flex items-center gap-0.5" onclick="event.stopPropagation()">
+                            <button type="button" onclick="openHomeCustomItemModal('link', '${escapeJs(ch.key)}', '${escapeJs(folderKey)}')" class="p-1 text-gray-500 hover:text-emerald-600 rounded" title="Editar"><i class="fa-solid fa-pen text-[10px]"></i></button>
+                            <button type="button" onclick="deleteHomeCustomItem('${escapeJs(ch.key)}', '${escapeJs(folderKey)}')" class="p-1 text-gray-400 hover:text-red-500 rounded" title="Eliminar"><i class="fa-solid fa-trash-can text-[10px]"></i></button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
 

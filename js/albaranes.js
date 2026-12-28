@@ -37,7 +37,7 @@
                     savedObservaciones: '',
                     savedTransport: 'SEUR',
                     savedTransportCustom: '',
-                    savedBultos: '',
+                    savedBultos: '1 bulto',
                     error: false
                 };
 

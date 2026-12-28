@@ -52,7 +52,7 @@
             document.getElementById('chkDocNum').value = item.extractedDocNum || item.originalName.replace(/\.[^/.]+$/, "");
             document.getElementById('chkClientName').value = item.extractedClient || '';
             document.getElementById('chkObservaciones').value = item.savedObservaciones || '';
-            document.getElementById('chkBultos').value = item.savedBultos || '';
+            document.getElementById('chkBultos').value = item.savedBultos || '1 bulto';
             
             selectChkTransport(item.savedTransport || 'SEUR');
             if (item.savedTransport === 'Otro' && item.savedTransportCustom) {
@@ -531,7 +531,7 @@
             page.drawText(String(data.transport || 'SEUR').toUpperCase(), { x: margin + 12, y: curY + 14, size: 11, font: fontBold, color: rgb(0.14, 0.38, 0.92) });
 
             page.drawText('BULTOS / PESO:', { x: margin + 120, y: curY + 28, size: 7.5, font: fontBold, color: rgb(0.4, 0.45, 0.5) });
-            page.drawText(String(data.bultos || 'Por determinar'), { x: margin + 120, y: curY + 14, size: 9.5, font: fontBold, color: rgb(0.2, 0.25, 0.3) });
+            page.drawText(String(data.bultos || '1 bulto'), { x: margin + 120, y: curY + 14, size: 9.5, font: fontBold, color: rgb(0.2, 0.25, 0.3) });
 
             page.drawLine({
                 start: { x: margin + 215, y: curY + 6 },
@@ -759,7 +759,7 @@
             if (transport === 'Otro') {
                 transport = document.getElementById('chkTransportCustom').value.trim() || 'Otro';
             }
-            const bultos = document.getElementById('chkBultos').value.trim() || 'Por determinar';
+            const bultos = document.getElementById('chkBultos').value.trim() || '1 bulto';
             const observaciones = document.getElementById('chkObservaciones').value.trim();
 
             const activeItem = activeChecklistAlbaranId ? albaranesList.find(a => a.id === activeChecklistAlbaranId) : null;
@@ -805,7 +805,7 @@
             if (transport === 'Otro') {
                 transport = document.getElementById('chkTransportCustom').value.trim() || 'Otro';
             }
-            const bultos = document.getElementById('chkBultos').value.trim() || 'Por determinar';
+            const bultos = document.getElementById('chkBultos').value.trim() || '1 bulto';
             const observaciones = document.getElementById('chkObservaciones').value.trim();
 
             const copiesSelect = document.getElementById('chkModalAlbaranCopies');
@@ -910,7 +910,7 @@
                         docNum: item.extractedDocNum || item.originalName.replace(/\.[^/.]+$/, ""),
                         clientRaw: item.extractedClient || 'Cliente',
                         transport,
-                        bultos: item.savedBultos || 'Por determinar',
+                        bultos: item.savedBultos || '1 bulto',
                         observaciones: item.savedObservaciones || '',
                         items: item.extractedLines || []
                     });
@@ -920,7 +920,7 @@
                         docNum: item.extractedDocNum || item.originalName.replace(/\.[^/.]+$/, ""),
                         clientRaw: item.extractedClient || 'Cliente',
                         transport,
-                        bultos: item.savedBultos || 'Por determinar',
+                        bultos: item.savedBultos || '1 bulto',
                         observaciones: item.savedObservaciones || '',
                         itemsCount: (item.extractedLines || []).length,
                         items: item.extractedLines || [],
@@ -990,7 +990,7 @@
                 docNum: item.extractedDocNum || item.originalName.replace(/\.[^/.]+$/, ""),
                 clientRaw: item.extractedClient || 'Cliente',
                 transport,
-                bultos: item.savedBultos || 'Por determinar',
+                bultos: item.savedBultos || '1 bulto',
                 observaciones: item.savedObservaciones || '',
                 itemsCount: (item.extractedLines || []).length,
                 items: item.extractedLines || [],
@@ -1022,7 +1022,7 @@
                 clientName: parsed.name || 'Cliente',
                 clientRaw: entry.clientRaw || '',
                 transport: entry.transport || 'SEUR',
-                bultos: entry.bultos || 'Por determinar',
+                bultos: entry.bultos || '1 bulto',
                 observaciones: entry.observaciones || '',
                 itemsCount: entry.itemsCount || (Array.isArray(entry.items) ? entry.items.length : 0),
                 items: Array.isArray(entry.items) ? entry.items : (existingIdx >= 0 ? (list[existingIdx].items || []) : []),
@@ -1142,7 +1142,7 @@
                         docNum: entry.docNum,
                         clientRaw: entry.clientRaw || entry.clientName,
                         transport: entry.transport || 'SEUR',
-                        bultos: entry.bultos || 'Por determinar',
+                        bultos: entry.bultos || '1 bulto',
                         observaciones: entry.observaciones || '',
                         items: entry.items || []
                     });
