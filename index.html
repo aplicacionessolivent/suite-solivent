@@ -2086,29 +2086,37 @@
                                     <div id="mailViewLabelsBadges" class="flex flex-wrap gap-1 mt-1.5"></div>
                                 </div>
                                 <div class="flex flex-wrap items-center gap-1.5 flex-shrink-0">
-                                    <button type="button" id="btnStarMailThread" onclick="toggleStarCurrentMailThread()" class="p-1.5 text-gray-400 hover:text-amber-500 hover:bg-amber-50 dark:hover:bg-gray-700 rounded-lg transition" title="Destacar / Quitar estrella">
-                                        <i id="iconStarMailThread" class="fa-regular fa-star text-sm"></i>
+                                    <button type="button" id="btnStarMailThread" onclick="toggleStarCurrentMailThread()" class="px-2 py-1.5 text-gray-600 dark:text-gray-300 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg text-xs font-bold transition flex items-center gap-1" title="Destacar / Quitar estrella">
+                                        <i id="iconStarMailThread" class="fa-regular fa-star text-xs"></i>
+                                        <span class="hidden md:inline">Destacar</span>
                                     </button>
-                                    <button type="button" onclick="markCurrentMailThreadUnread()" class="p-1.5 text-gray-500 hover:text-brand-600 hover:bg-blue-50 dark:hover:bg-gray-700 rounded-lg transition" title="Marcar como no leído">
+                                    <button type="button" onclick="markCurrentMailThreadUnread()" class="px-2 py-1.5 text-gray-600 dark:text-gray-300 hover:text-brand-600 hover:bg-blue-50 dark:hover:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg text-xs font-bold transition flex items-center gap-1" title="Marcar como no leído">
                                         <i class="fa-solid fa-envelope text-xs"></i>
+                                        <span class="hidden md:inline">No leído</span>
                                     </button>
-                                    <button type="button" id="btnArchiveMailThread" onclick="archiveCurrentMailThread()" class="p-1.5 text-gray-600 dark:text-gray-300 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-gray-700 rounded-lg transition" title="Archivar (sacar de Recibidos sin eliminar)">
+                                    <button type="button" id="btnArchiveMailThread" onclick="archiveCurrentMailThread()" class="px-2 py-1.5 text-gray-600 dark:text-gray-300 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg text-xs font-bold transition flex items-center gap-1" title="Archivar (sacar de Recibidos sin eliminar)">
                                         <i class="fa-solid fa-box-archive text-xs"></i>
+                                        <span class="hidden md:inline">Archivar</span>
                                     </button>
                                     <button type="button" onclick="openSaveMailToProjectModal()" class="px-2.5 py-1.5 bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-900/40 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-700 rounded-lg text-xs font-bold transition flex items-center gap-1" title="Guardar este hilo de correo y sus adjuntos en el histórico de un Proyecto">
-                                        <i class="fa-solid fa-diagram-project"></i> <span>Guardar en Proyecto</span>
+                                        <i class="fa-solid fa-diagram-project text-xs"></i>
+                                        <span>Guardar en Proyecto</span>
                                     </button>
-                                    <button type="button" onclick="exportCurrentMailThreadToPdf()" class="p-1.5 text-gray-600 dark:text-gray-300 hover:text-red-600 hover:bg-red-50 dark:hover:bg-gray-700 rounded-lg transition" title="Guardar conversación como PDF">
+                                    <button type="button" onclick="exportCurrentMailThreadToPdf()" class="px-2 py-1.5 text-gray-600 dark:text-gray-300 hover:text-red-600 hover:bg-red-50 dark:hover:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg text-xs font-bold transition flex items-center gap-1" title="Guardar conversación como PDF">
                                         <i class="fa-solid fa-file-pdf text-xs"></i>
+                                        <span class="hidden md:inline">PDF</span>
                                     </button>
                                     <button type="button" id="btnRestoreMailThread" onclick="restoreCurrentMailThread()" class="hidden px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg transition flex items-center gap-1" title="Restaurar conversación a Recibidos">
-                                        <i class="fa-solid fa-rotate-left"></i> Restaurar
+                                        <i class="fa-solid fa-rotate-left text-xs"></i>
+                                        <span class="hidden md:inline">Restaurar</span>
                                     </button>
-                                    <button type="button" id="btnSpamMailThread" onclick="markCurrentMailThreadSpam()" class="p-1.5 text-amber-600 hover:bg-amber-50 dark:hover:bg-gray-700 rounded-lg transition" title="Marcar como Spam">
+                                    <button type="button" id="btnSpamMailThread" onclick="markCurrentMailThreadSpam()" class="px-2 py-1.5 text-amber-700 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-gray-700 border border-amber-200 dark:border-amber-800 rounded-lg text-xs font-bold transition flex items-center gap-1" title="Marcar como Spam">
                                         <i class="fa-solid fa-circle-exclamation text-xs"></i>
+                                        <span class="hidden md:inline">Spam</span>
                                     </button>
-                                    <button type="button" id="btnTrashMailThread" onclick="trashCurrentMailThread()" class="p-1.5 text-red-500 hover:bg-red-50 dark:hover:bg-gray-700 rounded-lg transition" title="Mover conversación a la papelera">
-                                        <i class="fa-solid fa-trash-can"></i>
+                                    <button type="button" id="btnTrashMailThread" onclick="trashCurrentMailThread()" class="px-2 py-1.5 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-gray-700 border border-red-200 dark:border-red-800 rounded-lg text-xs font-bold transition flex items-center gap-1" title="Mover conversación a la papelera">
+                                        <i class="fa-solid fa-trash-can text-xs"></i>
+                                        <span class="hidden md:inline">Eliminar</span>
                                     </button>
                                 </div>
                             </div>
