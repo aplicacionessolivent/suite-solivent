@@ -2222,10 +2222,7 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs
                         return;
                     }
                     const current = getHomeCustomItems();
-                    const replace = confirm('¿Reemplazar tus accesos directos y carpetas actuales?
-
-• ACEPTAR = Reemplazar todo
-• CANCELAR = Combinar (añadir sin borrar los actuales)');
+                    const replace = confirm('¿Reemplazar tus accesos directos y carpetas actuales?\n\n• ACEPTAR = Reemplazar todo\n• CANCELAR = Combinar (añadir sin borrar los actuales)');
                     if (replace) {
                         saveHomeCustomItems(incoming);
                     } else {
