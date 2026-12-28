@@ -143,7 +143,8 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs
             { key: 'mantenimiento', label: 'Control Horas Mantenimiento', sub: 'Bolsa de horas, tarifas P1-P4 y partes', icon: 'fa-solid fa-tree' },
             { key: 'proyectos', label: 'Gestión de Proyectos', sub: 'Obras, licitaciones, histórico y docs', icon: 'fa-solid fa-diagram-project' },
             { key: 'facturas_compra', label: 'Facturas de Compra', sub: 'Registro, carpeta servidor y visor PDF', icon: 'fa-solid fa-file-invoice-dollar' },
-            { key: 'planificacion', label: 'Planificación de Cuadrillas', sub: 'Turnos, personal, alertas e imprevistos', icon: 'fa-solid fa-users-gear' }
+            { key: 'planificacion', label: 'Planificación de Cuadrillas', sub: 'Turnos, personal, alertas e imprevistos', icon: 'fa-solid fa-users-gear' },
+            { key: 'quick_messages', label: 'Mensajes Rápidos', sub: 'Plantillas de Correo y WhatsApp', icon: 'fa-solid fa-comment-dots' }
         ];
 
         let draggedHomeKey = null;
@@ -435,7 +436,7 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs
                         <button type="button" onclick="event.stopPropagation(); ${editOnclick}" class="p-1.5 text-gray-500 dark:text-gray-300 hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-white/80 dark:hover:bg-gray-700 rounded-lg transition text-xs" title="Editar tarjeta">
                             <i class="fa-solid fa-pen"></i>
                         </button>
-                        ${m.isCustom ? `<button type="button" onclick="event.stopPropagation(); deleteHomeCustomItem('${escapeJs(m.key)}')" class="p-1.5 text-gray-400 hover:text-red-500 hover:bg-white/80 dark:hover:bg-gray-700 rounded-lg transition text-xs" title="Eliminar elemento"><i class="fa-solid fa-trash-can"></i></button>` : ""}<button type="button" onclick="event.stopPropagation(); openModuleInNewTab('${m.key}')" class="${(m.key === 'mail' || m.isCustom) ? 'hidden' : ''} p-1.5 text-gray-500 dark:text-gray-300 hover:text-brand-600 dark:hover:text-brand-400 hover:bg-white/80 dark:hover:bg-gray-700 rounded-lg transition text-xs" title="Abrir este módulo en una pestaña nueva">
+                        ${m.isCustom ? `<button type="button" onclick="event.stopPropagation(); deleteHomeCustomItem('${escapeJs(m.key)}')" class="p-1.5 text-gray-400 hover:text-red-500 hover:bg-white/80 dark:hover:bg-gray-700 rounded-lg transition text-xs" title="Eliminar elemento"><i class="fa-solid fa-trash-can"></i></button>` : ""}<button type="button" onclick="event.stopPropagation(); openModuleInNewTab('${m.key}')" class="${(m.key === 'mail' || m.key === 'quick_messages' || m.isCustom) ? 'hidden' : ''} p-1.5 text-gray-500 dark:text-gray-300 hover:text-brand-600 dark:hover:text-brand-400 hover:bg-white/80 dark:hover:bg-gray-700 rounded-lg transition text-xs" title="Abrir este módulo en una pestaña nueva">
                             <i class="fa-solid fa-arrow-up-right-from-square"></i>
                         </button>
                     </div>
@@ -472,6 +473,10 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs
             }
             if (typeof isModuleAllowedForActiveUser === 'function' && !isModuleAllowedForActiveUser(key)) {
                 if (typeof showToast === 'function') showToast('No tienes acceso a este módulo con el usuario actual');
+                return;
+            }
+            if (key === 'quick_messages') {
+                if (typeof openQuickMessagesModal === 'function') openQuickMessagesModal();
                 return;
             }
             if (key === 'mail') {
