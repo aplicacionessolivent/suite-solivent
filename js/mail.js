@@ -1190,11 +1190,19 @@
                     const isUnread = msgs.some(m => Array.isArray(m.labelIds) && m.labelIds.includes('UNREAD'));
                     const isStarred = msgs.some(m => Array.isArray(m.labelIds) && m.labelIds.includes('STARRED'));
 
+                    // Detectar si el último mensaje del hilo es una respuesta enviada por nosotros
+                    const lastIsSent = Array.isArray(last.labelIds) && last.labelIds.includes('SENT');
+                    const receivedMsgs = msgs.filter(m => !(Array.isArray(m.labelIds) && m.labelIds.includes('SENT')));
+                    const lastReceived = receivedMsgs.length > 0 ? receivedMsgs[receivedMsgs.length - 1] : null;
+                    const lastReceivedHeaders = lastReceived ? (lastReceived.payload?.headers || []) : lastHeaders;
+                    const displayFrom = lastIsSent && lastReceived ? getHeaderVal(lastReceivedHeaders, 'From') : getHeaderVal(lastHeaders, 'From');
+
                     return {
                         id: th.id,
                         historyId: th.historyId || stub.historyId || '',
                         subject: getHeaderVal(firstHeaders, 'Subject') || '(Sin asunto)',
-                        from: getHeaderVal(lastHeaders, 'From'),
+                        from: displayFrom,
+                        lastIsSentByMe: lastIsSent,
                         to: getHeaderVal(lastHeaders, 'To'),
                         date: getHeaderVal(lastHeaders, 'Date') || (last.internalDate ? new Date(parseInt(last.internalDate, 10)).toISOString() : ''),
                         snippet: decodeHtmlEntities(th.snippet || last.snippet || ''),
@@ -1241,15 +1249,19 @@
             const sortedThreads = getSortedMailThreads(currentMailThreads);
             listEl.innerHTML = sortedThreads.map(t => {
                 const isSelected = activeMailThreadData && activeMailThreadData.id === t.id;
-                const party = (currentMailFolder === 'sent' || currentMailFolder === 'drafts')
+                const isSentOrDraft = (currentMailFolder === 'sent' || currentMailFolder === 'drafts');
+                const party = isSentOrDraft
                     ? `Para: ${extractSenderDisplay(t.to) || '(Borrador sin destinatario)'}`
                     : extractSenderDisplay(t.from);
+                const repliedBadge = (!isSentOrDraft && t.lastIsSentByMe)
+                    ? `<span class="inline-flex items-center gap-0.5 ml-1.5 px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-[9px] font-bold flex-shrink-0" title="Tu último mensaje en este hilo fue una respuesta enviada"><i class="fa-solid fa-reply text-[8px]"></i> Respondido</span>`
+                    : '';
                 return `
                     <div onclick="openMailThread('${escapeJs(t.id)}')" class="p-3.5 cursor-pointer transition hover:bg-blue-50/60 dark:hover:bg-gray-700/50 ${isSelected ? 'bg-blue-50 dark:bg-brand-900/30 border-l-4 border-brand-600' : ''} ${t.unread ? 'bg-white dark:bg-gray-800' : 'bg-gray-50/40 dark:bg-gray-800/60'}">
                         <div class="flex items-center justify-between gap-2 text-xs">
                             <span class="truncate flex items-center ${t.unread ? 'font-black text-gray-900 dark:text-white' : 'font-semibold text-gray-700 dark:text-gray-300'}">
                                 <input type="checkbox" ${selectedMailThreadIds.has(t.id) ? 'checked' : ''} onclick="event.stopPropagation(); toggleSelectMailThread('${escapeJs(t.id)}', this.checked)" class="mr-2 rounded border-gray-300 text-brand-600 focus:ring-brand-500 cursor-pointer flex-shrink-0">
-                                ${t.unread ? '<span class="inline-block w-2 h-2 rounded-full bg-brand-600 mr-1.5"></span>' : ''}${escapeHtml(party)}
+                                ${t.unread ? '<span class="inline-block w-2 h-2 rounded-full bg-brand-600 mr-1.5"></span>' : ''}<span class="truncate">${escapeHtml(party)}</span>${repliedBadge}
                                 ${t.msgCount > 1 ? `<span class="text-[10px] text-gray-400 font-normal ml-1">(${t.msgCount})</span>` : ''}
                             </span>
                             <div class="flex items-center gap-1.5 flex-shrink-0 text-[11px] text-gray-400">
