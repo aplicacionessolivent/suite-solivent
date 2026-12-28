@@ -487,7 +487,7 @@
             const popup = window.open(targetUrl.toString(), 'solivent_convert_albaran_tab');
             try { window.focus(); } catch (e) {}
             if (!popup) {
-                alert('Tu navegador ha bloqueado la apertura de la pestaña nueva. Permite las ventanas emergentes para esta página.');
+                suiteAlert('Tu navegador ha bloqueado la apertura de la pestaña nueva. Permite las ventanas emergentes para esta página.');
             } else {
                 showToast(`${filesArray.length} PDF(s) enviados a "Convertir a Albarán" en otra pestaña`);
             }
@@ -1423,7 +1423,7 @@ ${snippet}`;
                 return;
             }
             if (Notification.permission === 'denied') {
-                alert('Las notificaciones están bloqueadas en la configuración de este sitio en tu navegador. Haz clic en el icono de candado/ajustes junto a la barra de direcciones para permitirlas.');
+                suiteAlert('Las notificaciones están bloqueadas en la configuración de este sitio en tu navegador. Haz clic en el icono de candado/ajustes junto a la barra de direcciones para permitirlas.');
                 return;
             }
             const perm = await Notification.requestPermission();

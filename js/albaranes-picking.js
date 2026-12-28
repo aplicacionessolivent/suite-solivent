@@ -1821,7 +1821,7 @@
                 }
             } catch (err) {
                 console.error(err);
-                alert('No se pudo enviar automáticamente vía Google Workspace (' + (err.message || 'error') + '). Se abrirá tu cliente de correo.');
+                suiteAlert('No se pudo enviar automáticamente vía Google Workspace (' + (err.message || 'error') + '). Se abrirá tu cliente de correo.');
                 window.location.href = `mailto:${encodeURIComponent(recipient.email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
             } finally {
                 if (btnEl && origHtml !== null) {

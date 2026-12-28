@@ -16,7 +16,7 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs
                     if (err && (err.name === 'QuotaExceededError' || err.code === 22 || err.code === 1014)) {
                         if (!quotaWarned) {
                             quotaWarned = true;
-                            alert('AVISO DE ALMACENAMIENTO LLENO: El navegador ha alcanzado el límite local (~5 MB). Descarga una Copia General de seguridad y limpia registros antiguos del historial.');
+                            suiteAlert('AVISO DE ALMACENAMIENTO LLENO: El navegador ha alcanzado el límite local (~5 MB). Descarga una Copia General de seguridad y limpia registros antiguos del historial.');
                         }
                     }
                     throw err;
@@ -988,7 +988,7 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs
 
         async function pickAutoBackupDirectory() {
             if (!window.showDirectoryPicker) {
-                alert('Tu navegador no permite fijar una carpeta directa. La copia se guardará automáticamente en tu carpeta habitual de Descargas.');
+                suiteAlert('Tu navegador no permite fijar una carpeta directa. La copia se guardará automáticamente en tu carpeta habitual de Descargas.');
                 return;
             }
             try {
@@ -1595,10 +1595,10 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs
                         }
                     }
 
-                    alert('El archivo seleccionado no corresponde a una copia de seguridad válida de la suite.');
+                    suiteAlert('El archivo seleccionado no corresponde a una copia de seguridad válida de la suite.');
                 } catch (err) {
                     console.error(err);
-                    alert('Error al leer el archivo JSON de copia de seguridad.');
+                    suiteAlert('Error al leer el archivo JSON de copia de seguridad.');
                 }
             };
             reader.readAsText(file);
@@ -1719,6 +1719,8 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs
                 document.getElementById('suiteDialogTitle').innerText = opts.title || 'Confirmar acción';
                 document.getElementById('suiteDialogMessage').innerText = String(message || '');
                 document.getElementById('suiteDialogInputWrap').classList.add('hidden');
+                const cancelBtn = modal.querySelector('button[onclick*="closeSuiteDialog"]');
+                if (cancelBtn) cancelBtn.classList.add('hidden');
                 const okBtn = document.getElementById('suiteDialogOkBtn');
                 okBtn.innerText = opts.okText || 'Confirmar';
                 okBtn.className = opts.danger
@@ -1763,7 +1765,11 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs
 
         function closeSuiteDialog(value = null) {
             const modal = document.getElementById('suiteDialogModal');
-            if (modal) modal.classList.add('hidden');
+            if (modal) {
+                modal.classList.add('hidden');
+                const cancelBtn = modal.querySelector('button[onclick*="closeSuiteDialog"]');
+                if (cancelBtn) cancelBtn.classList.remove('hidden');
+            }
             if (_suiteDialogResolve) {
                 const resFn = _suiteDialogResolve;
                 _suiteDialogResolve = null;
@@ -1774,7 +1780,11 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs
         function submitSuiteDialog() {
             const modal = document.getElementById('suiteDialogModal');
             const inp = document.getElementById('suiteDialogInput');
-            if (modal) modal.classList.add('hidden');
+            if (modal) {
+                modal.classList.add('hidden');
+                const cancelBtn = modal.querySelector('button[onclick*="closeSuiteDialog"]');
+                if (cancelBtn) cancelBtn.classList.remove('hidden');
+            }
             if (_suiteDialogResolve) {
                 const resFn = _suiteDialogResolve;
                 _suiteDialogResolve = null;

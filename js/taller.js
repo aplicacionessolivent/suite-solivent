@@ -2921,7 +2921,7 @@ ${JSON.stringify(catalog)}`;
             } catch (err) {
                 console.error(err);
                 document.getElementById('arborScanStatus').innerHTML = `<span class="font-bold text-red-600 dark:text-red-400"><i class="fa-solid fa-triangle-exclamation mr-1"></i> ${escapeHtml(err.message || 'Error al leer el documento')}</span>`;
-                alert('Aviso Lectura IA:\n\n' + (err.message || 'No se pudo leer el documento con IA'));
+                suiteAlert('Aviso Lectura IA:\n\n' + (err.message || 'No se pudo leer el documento con IA'));
             } finally {
                 btn.disabled = false;
                 btn.innerHTML = origHtml;
@@ -2979,7 +2979,7 @@ ${JSON.stringify(catalog)}`;
             } catch (err) {
                 console.error(err);
                 document.getElementById('maqScanStatus').innerHTML = `<span class="font-bold text-red-600 dark:text-red-400"><i class="fa-solid fa-triangle-exclamation mr-1"></i> ${escapeHtml(err.message || 'Error al leer el documento')}</span>`;
-                alert('Aviso Lectura IA:\n\n' + (err.message || 'No se pudo leer el documento con IA'));
+                suiteAlert('Aviso Lectura IA:\n\n' + (err.message || 'No se pudo leer el documento con IA'));
             } finally {
                 btn.disabled = false;
                 btn.innerHTML = origHtml;

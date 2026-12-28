@@ -348,7 +348,7 @@
             if (!client) return;
 
             if (mntAppState.clients.length <= 1) {
-                alert('Debe haber al menos un contrato activo en el sistema. Crea uno nuevo antes de borrar este.');
+                suiteAlert('Debe haber al menos un contrato activo en el sistema. Crea uno nuevo antes de borrar este.');
                 return;
             }
 
@@ -494,7 +494,7 @@
                 }));
 
             if (cleaned.length === 0) {
-                alert('Debe haber al menos una tarifa válida con código y descripción.');
+                suiteAlert('Debe haber al menos una tarifa válida con código y descripción.');
                 return;
             }
 
@@ -943,7 +943,7 @@
                 try {
                     const importedData = JSON.parse(e.target.result);
                     if (!importedData.clients || !Array.isArray(importedData.clients) || importedData.clients.length === 0) {
-                        alert('El archivo seleccionado no tiene el formato válido de copia de seguridad.');
+                        suiteAlert('El archivo seleccionado no tiene el formato válido de copia de seguridad.');
                         return;
                     }
 
@@ -976,7 +976,7 @@
                     showToast('Datos de mantenimiento importados con éxito');
                 } catch (err) {
                     console.error(err);
-                    alert('Error al leer el archivo JSON: ' + err.message);
+                    suiteAlert('Error al leer el archivo JSON: ' + err.message);
                 }
             };
             reader.readAsText(file);

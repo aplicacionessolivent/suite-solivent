@@ -903,7 +903,7 @@ REGLAS:
             } catch (err) {
                 if (err && err.message !== 'EXPORT_CANCELLED') {
                     console.error(err);
-                    alert('Aviso Exportación Word:\n\n' + (err.message || 'Error al exportar a Word'));
+                    suiteAlert('Aviso Exportación Word:\n\n' + (err.message || 'Error al exportar a Word'));
                 }
             } finally {
                 resetAllExportButtons();
@@ -1109,7 +1109,7 @@ REGLAS:
             } catch (err) {
                 if (err && err.message !== 'EXPORT_CANCELLED') {
                     console.error(err);
-                    alert('Aviso Exportación Excel:\n\n' + (err.message || 'Error al exportar a Excel'));
+                    suiteAlert('Aviso Exportación Excel:\n\n' + (err.message || 'Error al exportar a Excel'));
                 }
             } finally {
                 resetAllExportButtons();
@@ -2364,7 +2364,7 @@ REGLAS:
                 showToast('¡Cambios guardados e incrustados en el PDF!');
             } catch (err) {
                 console.error(err);
-                alert('Error al guardar los cambios en el PDF:\n\n' + (err.message || err));
+                suiteAlert('Error al guardar los cambios en el PDF:\n\n' + (err.message || err));
             } finally {
                 if (btn) {
                     btn.disabled = false;
@@ -2404,7 +2404,7 @@ REGLAS:
                 showToast('¡PDF editado y descargado!');
             } catch (err) {
                 console.error(err);
-                alert('Error al generar el PDF editado:\n\n' + (err.message || err));
+                suiteAlert('Error al generar el PDF editado:\n\n' + (err.message || err));
             } finally {
                 btn.disabled = false;
                 btn.innerHTML = origHtml;

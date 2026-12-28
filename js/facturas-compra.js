@@ -436,7 +436,7 @@ async function ensureFcFolderPermission(requestInteractive = false) {
 
 async function connectFacturasCompraFolder(forceChange = false) {
     if (!window.showDirectoryPicker) {
-        alert('Tu navegador no admite acceso directo a carpetas locales o de red. Usa Google Chrome o Microsoft Edge.');
+        suiteAlert('Tu navegador no admite acceso directo a carpetas locales o de red. Usa Google Chrome o Microsoft Edge.');
         return;
     }
     try {
@@ -463,7 +463,7 @@ async function connectFacturasCompraFolder(forceChange = false) {
     } catch (e) {
         if (e.name !== 'AbortError') {
             console.warn(e);
-            alert('No se pudo vincular la carpeta seleccionada: ' + (e.message || e));
+            suiteAlert('No se pudo vincular la carpeta seleccionada: ' + (e.message || e));
         }
     }
 }
@@ -811,7 +811,7 @@ async function handleFacturasPdfUpload(filesList) {
     if (savedServerCount === addedRecords.length && savedServerCount > 0) {
         showToast(`${addedRecords.length} PDF(s) guardados en la carpeta "${fcRootDirHandle?.name || 'Servidor'}" ✓`);
     } else if (fcRootDirHandle) {
-        alert(`Aviso: El registro se ha creado, pero Windows/Chrome no permitió escribir el archivo PDF físico en "${fcRootDirHandle.name}". Comprueba que tienes permisos de escritura en esa carpeta compartida.`);
+        suiteAlert(`Aviso: El registro se ha creado, pero Windows/Chrome no permitió escribir el archivo PDF físico en "${fcRootDirHandle.name}". Comprueba que tienes permisos de escritura en esa carpeta compartida.`);
     } else {
         showToast(`${addedRecords.length} factura(s) guardadas solo en local (vincula una carpeta servidor)`);
     }
@@ -848,13 +848,13 @@ function submitFcStepDecision(fcId, decisionType) {
 
     if (decisionType === 'rectificar_incidencia') {
         if (!canUserRectifyToIncident(inv, activeUserId)) {
-            alert('No tienes una validación previa rectificable en esta factura.');
+            suiteAlert('No tienes una validación previa rectificable en esta factura.');
             return;
         }
         const rectCommentInput = document.getElementById('fcViewerRectifyComment');
         const rectComment = (rectCommentInput ? rectCommentInput.value : '').trim();
         if (!rectComment) {
-            alert('Introduce un comentario explicando la incidencia detectada.');
+            suiteAlert('Introduce un comentario explicando la incidencia detectada.');
             if (rectCommentInput) rectCommentInput.focus();
             return;
         }
@@ -876,7 +876,7 @@ function submitFcStepDecision(fcId, decisionType) {
     }
 
     if (turnUserId !== activeUserId) {
-        alert('No es tu turno activo en esta factura.');
+        suiteAlert('No es tu turno activo en esta factura.');
         return;
     }
 
@@ -899,7 +899,7 @@ function submitFcStepDecision(fcId, decisionType) {
         showToast(`Validado por ${activeUser.name}`);
     } else if (decisionType === 'incidencia') {
         if (!comment) {
-            alert('Introduce un comentario describiendo la incidencia antes de continuar.');
+            suiteAlert('Introduce un comentario describiendo la incidencia antes de continuar.');
             if (commentInput) commentInput.focus();
             return;
         }
@@ -917,7 +917,7 @@ function submitFcStepDecision(fcId, decisionType) {
         showToast(`Marcada con incidencia por ${activeUser.name} · Avanza al siguiente`);
     } else if (decisionType === 'cerrado') {
         if (activeUser.role !== 'finalizador') {
-            alert('Solo un usuario con rol Finalizador (Contabilidad) puede cerrar la factura.');
+            suiteAlert('Solo un usuario con rol Finalizador (Contabilidad) puede cerrar la factura.');
             return;
         }
         inv.history.push({
@@ -932,11 +932,11 @@ function submitFcStepDecision(fcId, decisionType) {
         showToast('Factura cerrada y aceptada');
     } else if (decisionType === 'devolver') {
         if (activeUser.role !== 'finalizador') {
-            alert('Solo el Finalizador puede devolver la factura a revisión.');
+            suiteAlert('Solo el Finalizador puede devolver la factura a revisión.');
             return;
         }
         if (!comment) {
-            alert('Indica el motivo de devolución en el comentario.');
+            suiteAlert('Indica el motivo de devolución en el comentario.');
             if (commentInput) commentInput.focus();
             return;
         }
@@ -1335,7 +1335,7 @@ function removeFcRouteStep(idx) {
 
 async function saveFcRouteEditor() {
     if (!fcRouteEditorTempIds.length) {
-        alert('La ruta debe tener al menos un revisor.');
+        suiteAlert('La ruta debe tener al menos un revisor.');
         return;
     }
     if (!fcRouteEditorTargetInvoiceId) {
